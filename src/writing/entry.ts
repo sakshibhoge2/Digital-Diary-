@@ -1,0 +1,83 @@
+import type { JSONContent } from '@tiptap/core';
+import { decryptText, encryptText } from '../crypto/encryption';
+import type { Ciphertext } from '../crypto/crypto.types';
+
+export const fonts = ['Caveat', 'Dancing Script', 'Kalam', 'Patrick Hand', 'Great Vibes', 'Cormorant Garamond', 'Inter'] as const;
+export type WritingFont = typeof fonts[number];
+export const sizes = [16, 18, 20, 22, 24, 26, 28, 32, 36] as const;
+export const inks = [
+  ['Royal blue', '#182B52'], ['Black', '#202020'], ['Burgundy', '#832D3B'],
+  ['Forest green', '#304D36'], ['Vintage brown', '#653C25'], ['Purple', '#64427A'],
+] as const;
+export type PaperStyle = 'ruled' | 'blank' | 'dotted';
+export type EntryDocument = {
+  version: 1; title: string; date: string; paper: PaperStyle; content: JSONContent;
+  preferences: { font: WritingFont; size: number; ink: string };
+};
+export type EncryptedEntry = {
+  entryId: string; encryptedPayload: string; iv: string; encryptionVersion: 1; revision: number;
+};
+export const emptyContent: JSONContent = { type: 'doc', content: [{ type: 'paragraph' }] };
+export function localDate(date = new Date()) {
+  return date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0') + '-' + String(date.getDate()).padStart(2, '0');
+}
+export function newEntry(): EntryDocument {
+  return { version: 1, title: '', date: localDate(), paper: 'ruled', content: structuredClone(emptyContent),
+    preferences: { font: 'Caveat', size: 24, ink: '#182B52' } };
+}
+export function displayDate(value: string) {
+  const [y, m, d] = value.split('-').map(Number);
+  return new Intl.DateTimeFormat(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(y, m - 1, d));
+}
+export function hasWriting(doc: EntryDocument): boolean {
+  const hasText = (n: JSONContent): boolean => !!n.text?.trim() || !!n.content?.some(hasText);
+  return !!doc.title.trim() || hasText(doc.content);
+}
+// Accept only the small schema used by the editor. No HTML, URLs or arbitrary styles.
+export function validEntry(value: unknown): value is EntryDocument {
+  if (!value || typeof value !== 'object') return false;
+  const d = value as EntryDocument;
+  if (d.version !== 1 || typeof d.title !== 'string' || d.title.length > 240 ||
+      typeof d.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(d.date) ||
+      !['ruled', 'blank', 'dotted'].includes(d.paper) || !d.preferences ||
+      !fonts.includes(d.preferences.font) || !(sizes as readonly number[]).includes(d.preferences.size) ||
+      !/^#[0-9a-f]{6}$/i.test(d.preferences.ink)) return false;
+  const parsed = new Date(d.date + 'T12:00:00');
+  if (!Number.isFinite(parsed.getTime()) || localDate(parsed) !== d.date) return false;
+  let count = 0;
+  const node = (n: JSONContent, depth: number): boolean => {
+    if (!n || typeof n !== 'object' || depth > 4 || ++count > 100000) return false;
+    if (!['doc', 'paragraph', 'text', 'hardBreak'].includes(n.type || '')) return false;
+    if (n.content !== undefined && !Array.isArray(n.content)) return false;
+    if (n.type === 'doc' && (depth !== 0 || !Array.isArray(n.content) || !n.content.length || n.content.some((c) => c?.type !== 'paragraph'))) return false;
+    if (n.type === 'paragraph' && (depth !== 1 || n.content?.some((c) => !['text', 'hardBreak'].includes(c?.type || '')))) return false;
+    if (['text', 'hardBreak'].includes(n.type || '') && (depth !== 2 || n.content)) return false;
+    if (n.type !== 'paragraph' && n.attrs && Object.keys(n.attrs).length) return false;
+    if (n.type !== 'text' && n.marks?.length) return false;
+    if (n.type === 'text' && typeof n.text !== 'string') return false;
+    if (n.attrs && Object.entries(n.attrs).some(([k, v]) => k !== 'textAlign' || ![null, 'left', 'center', 'right'].includes(v))) return false;
+    if (n.marks && (!Array.isArray(n.marks) || n.marks.some((m) => {
+      if (!m || typeof m !== 'object') return true;
+      if (['bold', 'italic', 'underline', 'strike'].includes(m.type)) return !!m.attrs && Object.keys(m.attrs).length > 0;
+      if (m.type === 'highlight') return !!m.attrs && Object.entries(m.attrs).some(([k, v]) => k !== 'color' || (v !== null && !/^#[0-9a-f]{6}$/i.test(String(v))));
+      if (m.type !== 'textStyle' || !m.attrs) return true;
+      return Object.entries(m.attrs).some(([k, v]) => v !== null && (
+        k === 'fontFamily' ? !fonts.includes(v as WritingFont) :
+        k === 'fontSize' ? !sizes.some((s) => String(s) + 'px' === v) :
+        k === 'color' ? !/^#[0-9a-f]{6}$/i.test(String(v)) : true));
+    }))) return false;
+    return !n.content || (Array.isArray(n.content) && n.content.every((child) => node(child, depth + 1)));
+  };
+  return d.content?.type === 'doc' && node(d.content, 0);
+}
+export async function sealEntry(key: CryptoKey, account: string, diary: string, entry: string,
+  value: unknown, purpose: 'diary-entry' | 'entry-draft' = 'diary-entry'): Promise<Ciphertext> {
+  return encryptText(key, JSON.stringify(value), account, diary + ':' + entry, purpose);
+}
+export async function openEntry(key: CryptoKey, account: string, diary: string, row: EncryptedEntry): Promise<EntryDocument> {
+  const text = await decryptText(key, { version: row.encryptionVersion, iv: row.iv, ciphertext: row.encryptedPayload },
+    account, diary + ':' + row.entryId, 'diary-entry');
+  const value: unknown = JSON.parse(text);
+  if (!validEntry(value)) throw new Error('Unreadable entry.');
+  return value;
+}

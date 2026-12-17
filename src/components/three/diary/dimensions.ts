@@ -1,0 +1,21 @@
+// Scene scale: one Three.js unit represents 100 mm.
+export const DIARY = {
+  width: 1.6,
+  height: 2.1,
+  coverThickness: 0.03,
+  coverCornerRadius: 0.05,
+  stackWidth: 1.5,
+  stackHeight: 2.0,
+  stackThickness: 0.16,
+  spineX: -0.8,
+  hingeX: -0.8,
+  stackCenterX: -0.05,
+  coverCenterX: 0.8,
+  coverCenterY: 0.095,
+  paperTopY: 0.081,
+  paperPageWidth: 1.5,
+  paperPageHeight: 2.0,
+  spreadWidth: 3.1,
+  spreadHeight: 2.0,
+  spreadCenterX: -0.825,
+} as const;

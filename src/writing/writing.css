@@ -1,0 +1,124 @@
+.writing-desk {
+  position: fixed; inset: 0; display: flex; flex-direction: column; overflow: hidden;
+  color: #442b1b; background: #745039 url('../assets/images/desk-background.png') center / cover;
+  font-family: "Cormorant Garamond", Georgia, serif;
+}
+.writing-header { position: relative; display: flex; align-items: center; gap: 14px; min-height: 52px;
+  padding: 6px 170px 6px 18px; background: #f1dfbb; border-bottom: 1px solid #b58c54; }
+.writing-header a, .writing-header button, .writing-header select, .writing-pages button,
+.writing-toolbar button, .writing-toolbar select, .save-status button, .writing-warning button,
+.writing-conflict button, .writing-confirm button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 36px;
+  border: 1px solid #b08b58; border-radius: 5px; padding: 4px 10px; color: #482d1c;
+  background: #f7e8c9; font: 600 17px/1.15 "Cormorant Garamond", Georgia, serif; cursor: pointer; text-decoration: none;
+}
+.writing-header a { background: transparent; }
+.writing-diary-name { flex: 1; text-align: center; overflow-wrap: anywhere; font-size: 23px; font-weight: 500; }
+.writing-header-actions { display: flex; align-items: center; gap: 6px; }
+.writing-header-actions select { max-width: 200px; }
+.writing-workspace { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.save-status { position: fixed; right: 14px; top: 10px; z-index: 6; display: flex; align-items: center; gap: 6px;
+  min-height: 32px; font: 600 16px/1 "Cormorant Garamond", Georgia, serif; }
+.save-status button { min-height: 29px; padding: 2px 7px; font-size: 14px; }
+.save-dot { width: 8px; height: 8px; border-radius: 50%; background: #58704a; }
+.save-dot--dirty, .save-dot--saving { background: #a97829; }
+.save-dot--offline, .save-dot--failed, .save-dot--conflict { background: #963d37; }
+.writing-toolbar { z-index: 3; flex: 0 0 auto; padding: 6px 12px; background: #f2e1c1;
+  border-bottom: 1px solid #b48c56; box-shadow: 0 2px 6px #4227153b; }
+.tools-content { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 4px; }
+.writing-toolbar button, .writing-toolbar select { min-height: 33px; padding: 3px 7px; }
+.writing-toolbar button svg { width: 17px; height: 17px; }
+.writing-toolbar button[aria-pressed=true] { background: #d9bb83; border-color: #875b28; }
+.writing-toolbar button:disabled, .writing-pages button:disabled { opacity: .45; cursor: default; }
+.writing-toolbar select { max-width: 145px; }
+.tool-divider { height: 23px; width: 1px; margin: 0 3px; background: #b69768; }
+.custom-ink input { width: 31px; height: 32px; padding: 2px; border: 1px solid #b08b58; border-radius: 4px; cursor: pointer; }
+.tools-toggle { display: none !important; }
+.extra-tools { position: relative; }
+.extra-tools summary { display: flex; align-items: center; gap: 3px; list-style: none; cursor: pointer;
+  border: 1px solid #b08b58; border-radius: 5px; padding: 5px 8px; font-size: 16px; }
+.extra-tools summary::-webkit-details-marker { display: none; }
+.extra-tools > div { position: absolute; top: 100%; right: 0; display: flex; gap: 4px; padding: 5px;
+  background: #f2e1c1; border: 1px solid #b08b58; border-radius: 5px; white-space: nowrap; }
+.writing-stage { position: relative; flex: 1 1 auto; min-height: 0; isolation: isolate; }
+.writing-scene { position: absolute; inset: 0; pointer-events: none; z-index: 0; }
+.writing-paper { position: absolute; z-index: 1; container-type: size; color: #182b52; }
+.writing-leaf { position: absolute; top: 0; bottom: 0; pointer-events: none; }
+.writing-leaf::after { content: ""; position: absolute; top: 18%; bottom: 8%; left: 9%; right: 9%; }
+.paper-ruled::after { background: repeating-linear-gradient(to bottom, transparent 0, transparent calc(var(--writing-line) - 1px),
+  #9c79473b calc(var(--writing-line) - 1px), #9c79473b var(--writing-line)); }
+.paper-dotted::after { background-image: radial-gradient(circle at 1px calc(var(--writing-line) - 1px), #99754b66 1px, transparent 1.4px);
+  background-size: 12px var(--writing-line); }
+.writing-stage--fallback .writing-paper { background: #f1dfc1 url('../assets/images/diary-paper.png') center / cover;
+  border: 5px solid #654028; border-radius: 8px; }
+.writing-stage--fallback .writing-leaf + .writing-leaf { border-left: 1px solid #a27b53; }
+.writing-heading { position: absolute; top: 3%; height: 15%; display: flex; flex-direction: column; justify-content: center; }
+.entry-date { position: relative; display: block; width: max-content; max-width: 100%; color: #6a4c34;
+  font: 500 clamp(13px, 2.5cqh, 25px)/1.1 "Cormorant Garamond", Georgia, serif; cursor: pointer; }
+.entry-date input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
+.entry-date:focus-within { outline: 1px solid #9c7841; }
+.entry-title { display: block; width: 100%; min-width: 0; border: 0; outline: 0 !important; background: transparent;
+  color: #51321f; font: 400 clamp(20px, 4.4cqh, 48px)/1.05 "Great Vibes", "Noto Serif Devanagari", Georgia, serif; }
+.entry-title::placeholder { color: #84674899; }
+.writing-body-window { position: absolute; overflow: clip; }
+.writing-flow { position: absolute; top: 0; bottom: 0; }
+.writing-flow > div, .writing-flow .tiptap { height: 100%; }
+.writing-flow .tiptap { width: var(--column-width); column-width: var(--column-width); column-count: 1;
+  column-gap: var(--column-gap); column-fill: auto; overflow: visible; outline: none !important;
+  color: #182b52; font-family: "Caveat", "Noto Serif Devanagari", Georgia, serif; font-size: 24px;
+  line-height: var(--writing-line); overflow-wrap: anywhere; white-space: pre-wrap; }
+.writing-flow .tiptap p { margin: 0; padding: 0; line-height: var(--writing-line); orphans: 1; widows: 1; }
+.writing-flow .tiptap span[style*="Caveat"] { font-family: Caveat, "Noto Serif Devanagari", Georgia, serif !important; }
+.writing-flow .tiptap span[style*="Dancing Script"] { font-family: "Dancing Script", "Noto Serif Devanagari", Georgia, serif !important; }
+.writing-flow .tiptap span[style*="Kalam"] { font-family: Kalam, "Noto Serif Devanagari", Georgia, serif !important; }
+.writing-flow .tiptap span[style*="Patrick Hand"] { font-family: "Patrick Hand", "Noto Serif Devanagari", Georgia, serif !important; }
+.writing-flow .tiptap span[style*="Great Vibes"] { font-family: "Great Vibes", "Noto Serif Devanagari", Georgia, serif !important; }
+.writing-flow .tiptap span[style*="Cormorant Garamond"] { font-family: "Cormorant Garamond", "Noto Serif Devanagari", Georgia, serif !important; }
+.writing-flow .tiptap span[style*="Inter"] { font-family: Inter, "Noto Serif Devanagari", Georgia, serif !important; }
+.writing-placeholder { position: absolute; left: 0; top: 0; pointer-events: none; color: #866b4d88;
+  font: 400 var(--writing-line)/var(--writing-line) "Caveat", "Noto Serif Devanagari", Georgia, serif; }
+.leaf-number { position: absolute; bottom: 2%; text-align: center; color: #7c6042; pointer-events: none;
+  font: 500 clamp(12px, 2.3cqh, 21px)/1 "Cormorant Garamond", Georgia, serif; }
+.writing-turn { position: absolute; inset: 0; pointer-events: none; z-index: 4; }
+.writing-turn--idle { visibility: hidden; }
+.writing-pages { display: flex; flex: 0 0 auto; align-items: center; justify-content: center; gap: 13px;
+  min-height: 44px; padding: 3px; background: #51341f; color: #fff0d1; font-size: 18px; }
+.writing-pages button { min-height: 34px; padding: 2px 8px; }
+.writing-warning, .writing-conflict { flex: 0 0 auto; z-index: 3; padding: 5px 12px; background: #f3dfba;
+  text-align: center; color: #63401e; font-size: 16px; }
+.writing-warning select { margin-left: 8px; max-width: 220px; color: #442b1b; background: #fff0d1; }
+.writing-conflict button { margin: 2px 4px; }
+.writing-modal-backdrop { position: fixed; inset: 0; z-index: 20; background: #2d1c1180; display: grid; place-items: center; }
+.writing-confirm { width: min(440px, calc(100% - 24px)); padding: 20px; border: 3px solid #714b2c; border-radius: 6px;
+  background: #f2dfbd url('../assets/images/diary-paper.png') center / cover; font-size: 19px; }
+.writing-confirm h2 { font-size: 27px; margin: 0 0 8px; }
+.writing-confirm button { margin: 8px 6px 0 0; }
+.writing-loading { margin: auto; padding: 12px; background: #f1dfbb; font-size: 22px; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden;
+  clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+@media (max-width: 900px) {
+  .writing-header { padding-left: 8px; gap: 6px; }
+  .writing-diary-name { font-size: 18px; }
+  .writing-header a, .writing-header button, .writing-header select { font-size: 15px; padding: 3px 6px; }
+}
+@media (max-width: 740px) {
+  .writing-desk { top: var(--writing-viewport-top, 0px); bottom: auto;
+    height: var(--writing-viewport-height, 100%); overflow-y: auto; overscroll-behavior: contain; }
+  .writing-header { flex-wrap: nowrap; padding: 40px 6px 5px; gap: 4px; }
+  .writing-diary-name { position: absolute; top: 10px; left: 12px; max-width: calc(100% - 140px); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .writing-header > a { flex: 0 0 auto; }
+  .writing-header-actions { display: contents; }
+  .writing-header label { flex: 1; min-width: 0; }
+  .writing-header-actions select { width: 100%; max-width: 100%; text-overflow: ellipsis; }
+  .writing-header a, .writing-header button, .writing-header select { min-height: 38px; padding: 3px 5px; font-size: 14px; white-space: nowrap; }
+  .writing-header button { flex: 0 0 auto; }
+  .save-status { top: 5px; right: 8px; font-size: 14px; }
+  .writing-workspace { min-height: 480px; }
+  .writing-stage { min-height: 390px; }
+  .tools-toggle { display: inline-flex !important; width: 100%; }
+  .tools-content { display: none; padding-top: 6px; }
+  .tools-content--open { display: flex; }
+  .writing-toolbar button, .writing-toolbar select { min-height: 38px; }
+  .writing-pages { min-height: 40px; }
+}
+@media (prefers-reduced-motion: reduce) { .writing-turn { display: none; } }

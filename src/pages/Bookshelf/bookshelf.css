@@ -1,0 +1,92 @@
+.shelf-scene { position: fixed; inset: 0; overflow: hidden; color: #43291b; background-color: #e7c99e; background-repeat: no-repeat; font-family: var(--font-display); }
+.shelf-header { position: absolute; z-index: 3; top: max(22px, env(safe-area-inset-top)); left: max(3.2%, env(safe-area-inset-left)); right: max(3.2%, env(safe-area-inset-right)); display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.shelf-brand, .shelf-header-actions, .shelf-header-actions button { display: flex; align-items: center; }
+.shelf-brand { gap: 12px; font-size: clamp(15px, 1.45vw, 23px); letter-spacing: .31em; text-transform: uppercase; white-space: nowrap; }
+.shelf-header-actions { gap: clamp(8px, 1.2vw, 22px); }
+.shelf-header-actions button { gap: 7px; min-height: 42px; padding: 4px; border: 0; background: transparent; color: inherit; font: 600 clamp(16px, 1.45vw, 22px)/1 var(--font-display); cursor: pointer; }
+.header-rule { height: 22px; width: 1px; background: #8d6c4d; }
+.shelf-heading { position: absolute; width: 100%; text-align: center; pointer-events: none; }
+.shelf-heading h1 { margin: 0; font-weight: 500; line-height: 1.12; letter-spacing: -.025em; }
+.botanical-divider { display: flex; align-items: center; justify-content: center; gap: 8px; color: #9b682b; height: 27px; }
+.botanical-divider span { width: clamp(36px, 5vw, 90px); height: 1px; background: linear-gradient(90deg, transparent, #a67636); }
+.botanical-divider span:last-child { transform: rotate(180deg); }
+.shelf-row { position: absolute; display: flex; align-items: flex-start; justify-content: center; touch-action: pan-y; }
+.shelf-book, .new-book-slot { position: relative; flex: 0 0 auto; }
+.book-face { position: absolute; top: 0; display: block; padding: 0; border: 0; background: transparent; cursor: pointer; }
+.book-face img, .preview-cover img, .lifted-book img { display: block; width: 100%; height: 100%; object-fit: contain; pointer-events: none; user-select: none; }
+.book-face:focus-visible { outline: 2px solid #966521; outline-offset: -10px; border-radius: 12px; }
+.book-contact { position: absolute; z-index: 0; top: 81.2%; left: -1%; width: 103%; height: 3.5%; border-radius: 50%; background: rgba(56, 26, 10, .42); filter: blur(5px); pointer-events: none; }
+.cover-title { position: absolute; left: 18%; top: 18%; width: 68%; height: 27%; display: flex; align-items: center; justify-content: center; text-align: center; overflow-wrap: anywhere; line-height: 1.06; color: #f0cb78; text-shadow: 0 1px 1px #4b250b, 0 -1px 1px #ffdf91, 0 2px 3px rgba(20, 8, 0, .55); font-family: 'Noto Serif Devanagari', 'Kohinoor Devanagari', Mangal, var(--font-display); font-weight: 600; pointer-events: none; }
+.cover-title--script { font-family: var(--font-script); font-weight: 400; }
+.cover-title--dark { color: #74501f; text-shadow: 0 1px 1px #fff1c5, 0 -1px 1px #5c3b16; }
+.book-menu { position: absolute; z-index: 2; top: 3%; right: 1%; }
+.book-menu-trigger { display: grid; place-items: center; width: 34px; height: 34px; border: 1px solid #ad824c; border-radius: 50%; background: #f5dfb9; color: #503016; cursor: pointer; opacity: 0; }
+.shelf-book:hover .book-menu-trigger, .shelf-book:focus-within .book-menu-trigger, .book-menu-trigger[aria-expanded=true] { opacity: 1; }
+.book-menu-items { position: absolute; top: 38px; right: 0; min-width: 145px; padding: 5px; border: 1px solid #b18a58; border-radius: 5px; background: #f7e5c6; box-shadow: 0 5px 16px #47271142; }
+.book-menu-items button { display: block; width: 100%; min-height: 37px; padding: 5px 9px; text-align: left; border: 0; background: transparent; color: #442716; cursor: pointer; font: 600 16px var(--font-display); }
+.book-menu-items button:hover { background: #e9d0a8; }
+.new-book { position: absolute; top: 2.5%; width: 100%; height: 80.7%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; border: 2px dashed #79502d; border-radius: 9px; background: transparent; color: #59371e; cursor: pointer; font: 500 clamp(20px, 2.1vw, 33px)/1.1 var(--font-display); }
+.new-book:hover, .new-book:focus-visible { border-color: #b17a29; background: #d9a44d1c; }
+.unreadable-book { display: flex; flex: 0 0 auto; flex-direction: column; align-items: center; justify-content: center; gap: 8px; border: 1px dashed #79502d; text-align: center; padding: 12px; color: #59371e; font-size: 20px; }
+.unreadable-book small { font: 14px/1.3 var(--font-display); }
+.shelf-notice { position: absolute; width: 100%; text-align: center; font-size: 24px; }
+.shelf-notice button { text-decoration: underline; cursor: pointer; }
+.shelf-pagination { position: absolute; bottom: max(8px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; color: #fff0d1; font: 600 16px var(--font-display); }
+.shelf-pagination button { display: grid; place-items: center; width: 40px; height: 38px; border: 1px solid #dbb77a; border-radius: 50%; color: #fff0d1; background: #643c22; cursor: pointer; }
+.shelf-pagination button:disabled { opacity: .45; cursor: default; }
+.shelf-recovery-link { position: absolute; bottom: max(12px, env(safe-area-inset-bottom)); left: 3.2%; color: #ffebc6; font: 500 15px var(--font-display); text-decoration: underline; text-underline-offset: 3px; }
+.shelf-error { position: absolute; top: 70px; right: 4%; z-index: 4; color: #862e25; background: #f7e5c6; padding: 8px; }
+.desk-transition { position: fixed; inset: 0; z-index: 8; background: url('../../assets/images/desk-background.png') center / cover; pointer-events: none; }
+.lifted-book { position: fixed; z-index: 9; pointer-events: none; filter: drop-shadow(0 15px 18px #321a1460); }
+@media (hover: none) { .book-menu-trigger { opacity: 1; } }
+@media (max-width: 600px) {
+  .shelf-header { top: max(10px, env(safe-area-inset-top)); left: 12px; right: 12px; gap: 5px; }
+  .shelf-brand { gap: 5px; letter-spacing: .17em; font-size: 13px; }
+  .shelf-brand svg { width: 23px; }
+  .shelf-header-actions { gap: 5px; }
+  .shelf-header-actions button { gap: 3px; font-size: 15px; }
+  .shelf-header-actions button svg { width: 15px; }
+  .header-rule { height: 16px; }
+  .book-menu-trigger { width: 30px; height: 30px; }
+  .shelf-recovery-link { font-size: 13px; left: 10px; bottom: 7px; }
+}
+.diary-editor-dialog { position: fixed; inset: 0; margin: auto; width: min(760px, calc(100% - 24px)); max-height: min(90dvh, 850px); overflow: auto; border: 6px solid #624025; border-radius: 9px; padding: clamp(20px, 4vw, 42px); background-color: #f2dfbd; background-size: cover; color: #43291b; font: 500 19px/1.3 var(--font-display); }
+.diary-editor-dialog::backdrop { background: #32201480; }
+.diary-editor-dialog h2 { margin: 0 34px 20px 0; font: 500 clamp(30px, 4vw, 46px)/1.1 var(--font-display); }
+.dialog-close { position: absolute; right: 14px; top: 14px; display: grid; place-items: center; width: 38px; height: 38px; background: transparent; border: 0; cursor: pointer; }
+.editor-columns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(130px, .72fr); gap: 20px; align-items: start; }
+.editor-label { display: grid; gap: 5px; font-weight: 600; }
+.editor-label input { width: 100%; background: transparent; border: 0; border-bottom: 1px solid #88623d; padding: 7px 0; color: #43291b; }
+.cover-options { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; margin: 17px 0 0; padding: 0; border: 0; min-width: 0; }
+.cover-options legend { font-weight: 600; margin-bottom: 7px; }
+.cover-option { position: relative; display: flex; flex-direction: column; align-items: center; padding: 3px; border: 1px solid transparent; border-radius: 4px; cursor: pointer; font-size: 13px; }
+.cover-option.selected { border-color: #9a6a29; background: #c99a4821; }
+.cover-option:focus-within { outline: 2px solid #986c32; }
+.cover-option input { position: absolute; z-index: 1; inset: 0; opacity: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
+.cover-option img { width: 100%; max-width: 63px; aspect-ratio: 1070 / 1470; object-fit: contain; }
+.editor-preview { display: flex; justify-content: center; }
+.preview-cover { position: relative; width: min(100%, 215px); aspect-ratio: 1070 / 1470; }
+.editor-actions { display: flex; justify-content: flex-end; gap: 12px; margin-top: 20px; }
+.editor-actions button, .shelf-notice button { min-height: 40px; padding: 7px 15px; border: 1px solid #91683e; border-radius: 4px; background: transparent; color: #43291b; cursor: pointer; }
+.editor-actions .editor-primary { background: #543019; color: #fff1d8; }
+.editor-error { color: #8a3028; }
+@media (max-width: 560px) {
+  .editor-columns { grid-template-columns: 1fr; gap: 12px; }
+  .editor-preview { grid-row: 1; }
+  .preview-cover { width: 125px; }
+  .diary-editor-dialog { padding: 18px; }
+}
+@media (prefers-reduced-motion: reduce) { .desk-transition, .lifted-book { display: none; } }
+.diary-desk { position: fixed; inset: 0; background-position: center; background-size: cover; color: #422718; }
+.back-to-shelf { position: absolute; z-index: 5; top: max(18px, env(safe-area-inset-top)); left: max(18px, env(safe-area-inset-left)); display: flex; align-items: center; gap: 8px; padding: 9px 14px; border-radius: 5px; background: #f4dfba; color: #482a17; font: 600 19px var(--font-display); }
+.detail-canvas { position: absolute; inset: 0; }
+.detail-spread { position: absolute; display: flex; pointer-events: none; text-align: center; color: #462918; }
+.detail-spread > div { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; min-width: 0; padding: 6%; }
+.detail-spread h1 { overflow-wrap: anywhere; font: 400 clamp(24px, 4vw, 60px)/1.1 "Great Vibes", "Noto Serif Devanagari", Georgia, serif; }
+.detail-spread p { font: italic clamp(16px, 2vw, 26px)/1.3 var(--font-display); }
+.detail-spread--fallback { inset: 15% 8%; background: #f1dfc1 url('../../assets/images/diary-paper.png') center / cover; border: 5px solid #604026; border-radius: 8px; }
+.detail-notice { position: absolute; top: 45%; width: 100%; text-align: center; font: 500 24px var(--font-display); }
+@media (max-width: 740px) {
+  .detail-spread:not(.detail-spread--fallback) { flex-direction: column; justify-content: center; gap: 12px; }
+  .detail-spread:not(.detail-spread--fallback) > div { flex: 0 0 auto; }
+}
