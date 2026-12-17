@@ -1,6 +1,6 @@
 // A disposable, isolated browser preview. It never uses backend/.env credentials.
 import { randomBytes } from 'node:crypto';
-import { createServer } from 'node:http';
+import { createServer, request as proxyRequest } from 'node:http';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { extname, join, relative, resolve } from 'node:path';
@@ -46,7 +46,6 @@ try {
     const listener = createApp(store).listen(0, 'localhost', () => resolve(listener));
     listener.once('error', reject);
   });
-  process.env.VITE_API_URL = `http://localhost:${server.address().port}/api`;
   const root = fileURLToPath(new URL('../../', import.meta.url));
   temporaryDirectory = await mkdtemp(join(tmpdir(), 'deardiary-preview-'));
   const { build } = await import('vite');
@@ -55,6 +54,16 @@ try {
   preview = createServer(async (req, res) => {
     try {
       const pathname = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);
+      if (pathname === '/api' || pathname.startsWith('/api/')) {
+        const upstream = proxyRequest({ hostname: 'localhost', port: server.address().port, path: req.url,
+          method: req.method, headers: req.headers }, (response) => {
+          res.writeHead(response.statusCode, response.headers);
+          response.pipe(res);
+        });
+        upstream.on('error', () => { if (!res.headersSent) res.writeHead(502); res.end(); });
+        req.pipe(upstream);
+        return;
+      }
       let file = resolve(temporaryDirectory, `.${pathname}`);
       const rel = relative(temporaryDirectory, file);
       if (rel.startsWith('..') || rel.includes(':')) { res.writeHead(403).end(); return; }

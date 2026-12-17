@@ -53,9 +53,10 @@ try {
   const apiOrigin = 'http://127.0.0.1:' + api.address().port;
   const { createServer } = await import('vite');
   vite = await createServer({
-    root, define: { 'import.meta.env.VITE_API_URL': JSON.stringify(apiOrigin + '/api') },
+    root,
     // A dev-server HMR reconnect reloads the page and would discard the unlocked vault.
-    server: { host: '127.0.0.1', port, strictPort: true, hmr: false },
+    server: { host: '127.0.0.1', port, strictPort: true, hmr: false,
+      proxy: { '/api': { target: apiOrigin, changeOrigin: false } } },
   });
   await vite.listen();
 

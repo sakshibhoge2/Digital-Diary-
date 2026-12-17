@@ -7,7 +7,10 @@ const hashOptions = { type: argon2.argon2id, memoryCost: 19456, timeCost: 2, par
 let dummyHash: Promise<string> | undefined;
 
 export function initializeAuth(): Promise<string> {
-  return dummyHash ??= argon2.hash(randomBytes(32), hashOptions);
+  return dummyHash ??= argon2.hash(randomBytes(32), hashOptions).catch((error: unknown) => {
+    dummyHash = undefined;
+    throw error;
+  });
 }
 
 type UserRecord = {

@@ -1,0 +1,86 @@
+import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { MongoMemoryServer } from 'mongodb-memory-server-core';
+
+// Run against `vercel build` output. All database traffic stays on loopback.
+const output = resolve(process.argv[2] || '.vercel/output');
+const config = JSON.parse(await readFile(resolve(output, 'config.json'), 'utf8'));
+const routes = config.routes.filter((route) => route.src && route.dest);
+function destination(pathname) {
+  for (const route of routes) {
+    const match = new RegExp(route.src).exec(pathname);
+    if (match) return route.dest.replace(/\$(\d+)/g, (_, index) => match[Number(index)] || '');
+  }
+  return null;
+}
+
+for (const path of ['/login', '/register', '/bookshelf', '/vault/setup', '/vault/unlock', '/vault/recover', '/diary/example']) {
+  assert.ok(destination(path)?.startsWith('/index.html'), `Missing SPA rewrite for ${path}`);
+}
+assert.ok((await readFile(resolve(output, 'static/index.html'), 'utf8')).includes('<div id="root">'));
+for (const path of ['/api/health', '/api/health/ready', '/api/auth/csrf', '/api/diaries/example/entries']) {
+  assert.ok(destination(path)?.startsWith('/api/dispatch?'), `Missing API rewrite for ${path}`);
+}
+
+const mongo = await MongoMemoryServer.create({ binary: { version: '7.0.14' } });
+let server, mongoose;
+try {
+  const uri = mongo.getUri();
+  assert.equal(new URL(uri).hostname, '127.0.0.1');
+  Object.assign(process.env, {
+    VERCEL: '', NODE_ENV: 'development', MONGODB_URI: uri, MONGODB_DNS_SERVERS: '',
+    SESSION_SECRET: randomBytes(48).toString('base64url'), CLIENT_URL: 'https://diary.example.test',
+    TRUST_PROXY_HOPS: '1', DOTENV_CONFIG_PATH: resolve(output, 'no-env-file'),
+  });
+  const handlerPath = resolve(output, 'functions/api/dispatch.func/api/dispatch.js');
+  const { default: handler } = await import(pathToFileURL(handlerPath).href);
+  mongoose = (await import(pathToFileURL(resolve(output, 'functions/api/dispatch.func/node_modules/mongoose/index.js')).href)).default;
+  const { initializeRuntime } = await import(pathToFileURL(resolve(output, 'functions/api/dispatch.func/backend/dist/runtime.js')).href);
+  // Only the disposable test database is initialized here.
+  await initializeRuntime();
+  await mongoose.connection.db.collection('sessions').createIndex({ expires: 1 }, { expireAfterSeconds: 0, background: true });
+  server = await new Promise((resolveServer, reject) => {
+    const listener = createServer((req, res) => {
+      const original = new URL(req.url, 'http://localhost');
+      const target = destination(original.pathname);
+      if (!target?.startsWith('/api/dispatch?')) { res.writeHead(404).end(); return; }
+      const rewritten = new URL(target, 'http://localhost');
+      for (const [key, value] of original.searchParams) rewritten.searchParams.append(key, value);
+      req.url = rewritten.pathname + rewritten.search;
+      void handler(req, res);
+    }).listen(0, '127.0.0.1', () => resolveServer(listener));
+    listener.once('error', reject);
+  });
+  const base = 'http://127.0.0.1:' + server.address().port;
+  let cookie = '';
+  async function request(path, options = {}) {
+    const response = await fetch(base + path, { ...options, headers: {
+      'X-Forwarded-Proto': 'https', Origin: 'https://diary.example.test',
+      ...(cookie ? { Cookie: cookie } : {}), ...options.headers,
+    } });
+    const next = response.headers.getSetCookie()[0];
+    if (next) cookie = next.split(';')[0];
+    assert.match(response.headers.get('content-type'), /application\/json/);
+    return { status: response.status, body: await response.json() };
+  }
+  assert.equal((await request('/api/health')).status, 200);
+  assert.equal((await request('/api/health/ready')).body.database, 'connected');
+  assert.equal((await request('/api/missing')).status, 404);
+  const csrf = await request('/api/auth/csrf');
+  const password = randomBytes(32).toString('base64url');
+  const registration = await request('/api/auth/register', { method: 'POST', headers: {
+    'Content-Type': 'application/json', 'X-CSRF-Token': csrf.body.csrfToken,
+  }, body: JSON.stringify({ fullName: 'Synthetic Reader', email: 'artifact@example.test', password, confirmPassword: password }) });
+  assert.equal(registration.status, 201);
+  assert.equal((await request('/api/auth/me')).status, 200);
+  assert.equal((await request('/api/diaries?limit=2')).status, 200);
+  console.info('Vercel build routes and bundled API passed isolated checks.');
+} finally {
+  if (server) await new Promise((done) => server.close(done));
+  await mongoose?.disconnect();
+  await mongo.stop();
+}

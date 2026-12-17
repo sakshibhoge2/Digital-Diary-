@@ -1,6 +1,6 @@
 import type { FieldErrors } from '../types/auth';
 
-const apiUrl = (import.meta.env.VITE_API_URL || 'http://localhost:5000/api').replace(/\/$/, '');
+const apiUrl = '/api';
 
 export class ApiError extends Error {
   constructor(public code: string, message: string, public fields?: FieldErrors) {

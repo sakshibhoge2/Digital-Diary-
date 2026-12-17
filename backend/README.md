@@ -1,6 +1,6 @@
 # Dear Diary backend
 
-The backend uses Express, TypeScript, Mongoose and server-side sessions. The frontend runs separately from the project root.
+The backend uses Express, TypeScript, Mongoose and server-side sessions. Locally the frontend runs separately from the project root. On Vercel the root API function imports the same Express application.
 
 ## Setup
 
@@ -24,7 +24,7 @@ Mongoose explicitly selects the `DearDiary` database. The `User` model is bound 
 
 Startup ensures a unique email index on `Humans`, a unique `userId` index on `vaults`, unique `diaryId` and owner/cursor indexes on `diaries`, and owner/diary/entry and owner/diary/cursor indexes on `entries`. If existing records conflict or the database account cannot create the indexes, startup stops. Existing records are not migrated or deleted.
 
-If Node cannot resolve Atlas SRV records using its default DNS, set the optional `MONGODB_DNS_SERVERS` to comma-separated DNS server IP addresses. This changes Node's DNS resolver for the process. Leave it blank when the default works, and update or clear it when changing networks.
+For local development only, if Node cannot resolve Atlas SRV records using its default DNS, set the optional `MONGODB_DNS_SERVERS` to comma-separated DNS server IP addresses. Production and Vercel ignore this setting.
 
 ## Authentication
 
@@ -34,7 +34,7 @@ If Node cannot resolve Atlas SRV records using its default DNS, set the optional
 - `GET /api/auth/me` restores the current user.
 - `POST /api/auth/logout` destroys the session and clears its cookie.
 
-Passwords are hashed with Argon2id. Sessions use HttpOnly, SameSite=Lax cookies, with Secure enabled in production. They expire after 30 minutes of inactivity or 12 hours from authentication. Login and registration rotate the session ID. Authentication attempts are rate-limited per IP per process. Email verification is not implemented.
+Passwords are hashed with Argon2id. Sessions use HttpOnly, SameSite=Lax cookies, with Secure enabled in production. They expire after 30 minutes of inactivity or 12 hours from authentication. Login and registration rotate the session ID. Authentication attempts are rate-limited per IP. Vercel shares counters through expiring, reserved entries in the existing `sessions` collection. Local development uses the in-process store. Email verification is not implemented.
 
 Use HTTPS in production. Set `TRUST_PROXY_HOPS` only when running behind a known, trusted proxy and configure it for the actual hop count. The current SameSite policy assumes the frontend and API are on the same site.
 

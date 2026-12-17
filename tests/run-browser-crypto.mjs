@@ -11,10 +11,12 @@ try {
       return response.ok && (await response.text()).includes('Dear Diary browser cryptography tests');
     } catch { return false; }
   };
-  if (!(await isPreview())) {
-    if (process.env.BROWSER_TEST_URL) throw new Error('The requested preview is unavailable.');
+  if (process.env.BROWSER_TEST_URL) {
+    if (!(await isPreview())) throw new Error('The requested preview is unavailable.');
+  } else {
     const { createServer } = await import('vite');
-    server = await createServer({ server: { host: '127.0.0.1', port: 5199, strictPort: true } });
+    server = await createServer({ cacheDir: 'node_modules/.vite-crypto-test',
+      server: { host: '127.0.0.1', port: 5199, strictPort: true, hmr: false } });
     await server.listen();
     base = 'http://127.0.0.1:5199';
   }

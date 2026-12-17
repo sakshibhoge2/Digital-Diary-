@@ -4,6 +4,7 @@ import { Diary } from "../models/diary.model.js";
 import { Entry } from "../models/entry.model.js";
 import { diaryIdSchema } from "../validation/diary.schema.js";
 import { createEntrySchema, entryIdSchema, listEntriesSchema, updateEntrySchema } from "../validation/entry.schema.js";
+import { rateLimitStorage } from "../config/rate-limit-store.js";
 
 const fail = (res: Response, status: number, code: string, message: string) => res.status(status).json({ error: { code, message } });
 const diaryIdOf = (req: Request) => (req.params as Record<string, string>).diaryId;
@@ -14,6 +15,7 @@ function publicEntry(row: { entryId: string; encryptedPayload: string; iv: strin
 // Mounted after the authenticated diary router and the global CSRF middleware.
 export const entryRouter = Router({ mergeParams: true });
 entryRouter.use(rateLimit({
+  ...rateLimitStorage("entry-user"),
   windowMs: 15 * 60 * 1000, limit: 900, standardHeaders: "draft-7", legacyHeaders: false,
   keyGenerator: (req) => req.session.auth!.userId,
   handler: (_req, res) => { fail(res, 429, "TOO_MANY_ATTEMPTS", "Please try again later."); },

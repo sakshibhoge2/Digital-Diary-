@@ -4,8 +4,10 @@ import mongoose from "mongoose";
 import { login, logout, me, register } from "../controllers/auth.controller.js";
 import { getCsrfToken } from "../middleware/csrf.js";
 import { requireAuth } from "../middleware/requireAuth.js";
+import { rateLimitStorage } from "../config/rate-limit-store.js";
 
 const attempts = rateLimit({
+  ...rateLimitStorage("auth-ip"),
   windowMs: 15 * 60 * 1000,
   limit: 10,
   standardHeaders: "draft-7",

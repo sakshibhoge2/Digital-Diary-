@@ -5,6 +5,7 @@ import session from "express-session";
 import helmet from "helmet";
 import { MongoError } from "mongodb";
 import { env } from "./config/env.js";
+import { rateLimitStorage } from "./config/rate-limit-store.js";
 import { enforceSessionLifetime, sessionMiddleware } from "./config/session.js";
 import { authRouter, requireAuthDatabase } from "./routes/auth.routes.js";
 import { requireCsrf } from "./middleware/csrf.js";
@@ -27,9 +28,11 @@ export function createApp(sessionStore?: session.Store) {
   const entryPath = /^\/diaries\/[^/]+\/entries(?:\/|$)/;
   // Autosave has its own IP and account limits so regular writing does not exhaust the general API quota.
   app.use(/^\/api\/diaries\/[^/]+\/entries(?:\/|$)/, rateLimit({
+    ...rateLimitStorage("entry-ip"),
     windowMs: 15 * 60 * 1000, limit: 1200, standardHeaders: "draft-7", legacyHeaders: false,
   }));
   app.use("/api", rateLimit({
+    ...rateLimitStorage("api-ip"),
     windowMs: 15 * 60 * 1000,
     limit: 100,
     standardHeaders: "draft-7",

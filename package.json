@@ -3,14 +3,19 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
+  "workspaces": ["backend"],
+  "engines": { "node": "24.x" },
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "build:backend": "npm run build --workspace backend",
+    "typecheck:backend": "npm run typecheck --workspace backend",
     "typecheck": "tsc --noEmit",
     "preview": "vite preview",
     "test": "vitest run",
     "test:browser-crypto": "node tests/run-browser-crypto.mjs",
-    "test:browser-vault": "npm --prefix backend run test:browser-vault"
+    "test:browser-vault": "npm --prefix backend run test:browser-vault",
+    "test:vercel-build": "node scripts/verify-vercel-build.mjs"
   },
   "dependencies": {
     "@fontsource/caveat": "^5.3.1",

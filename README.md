@@ -42,7 +42,7 @@ See [vault security](docs/vault-security.md) for the encryption boundary and lim
 
 ## Authentication
 
-Install dependencies in both the root and `backend`. Run `npm run dev` from `backend` and `npm run dev` from the project root in separate terminals. Open `http://localhost:5173`. The frontend uses `VITE_API_URL` from the root `.env`, which defaults to `http://localhost:5000/api`.
+Install dependencies from the project root with `npm ci`. Run `npm run dev --workspace backend` and `npm run dev` in separate terminals. Open `http://localhost:5173`. The frontend uses `/api` in all environments, and Vite proxies local API requests to port 5000.
 
 The backend requires a configured MongoDB connection for authentication. See [backend setup](backend/README.md) for session settings, endpoints and isolated tests. After account login, users set up or unlock their diary key before accessing `/bookshelf`. Refreshing locks the vault. See the [vault security architecture](docs/vault-security.md) for the design and limitations.
 
@@ -56,3 +56,24 @@ npm run build
 ```
 
 Node.js 24 and npm 11 were used for initialization and verification.
+
+## Vercel deployment
+
+Import the repository as a single Vercel project with the repository root as the Root Directory. The checked-in `vercel.json` sets the Vite framework, install command, build command and `dist` output directory. The `/api/*` function initializes the same Express application used locally. SPA rewrites are limited to application routes so API errors remain JSON.
+
+Set these server-side environment variables in Project Settings → Environment Variables for Production. Apply them to Preview only if that environment has its own intended database and origin.
+
+| Variable | Value format |
+| --- | --- |
+| `MONGODB_URI` | MongoDB Atlas connection string with credentials and TLS, for the intended cluster. The application selects `DearDiary` explicitly. |
+| `SESSION_SECRET` | A persistent cryptographically random secret of at least 32 characters. Use the same value across production instances. |
+| `CLIENT_URL` | `https://digital-diary-five-sandy.vercel.app` with no path. |
+| `TRUST_PROXY_HOPS` | Optional, `1` for the Vercel proxy. It defaults to 1 on Vercel. |
+
+The application enables production security on Vercel automatically. Remove any old `VITE_API_URL` setting. No backend secrets should have a `VITE_` prefix. Do not set `MONGODB_DNS_SERVERS` on Vercel. Atlas must allow connections from the deployment's egress network and the database user needs access to `DearDiary`, including session storage and the existing indexes. Vercel egress addresses may vary, so use an appropriate Atlas network-access strategy.
+
+Vercel verifies the existing model indexes and the `sessions.expires` TTL index at startup. It does not create or change indexes. If any are missing, provision the existing indexes through an approved database maintenance process before deployment. The local backend startup creates the model indexes and enables the session TTL index as before.
+
+After deploying, check `/api/health`, `/api/health/ready`, `/api/auth/csrf`, and direct navigation to `/login`. A successful health response alone does not verify authentication. Use a disposable account to check registration, login and vault access. The production function requires the Linux Argon2 native binary supplied by the installed package.
+
+To verify a local standalone Vercel build without deploying, run `vercel build --prod --standalone`, then `npm run test:vercel-build`. The test reads `.vercel/output` and uses a disposable loopback MongoDB instance. Run `npm run test:deployment --workspace backend` for the handler and shared rate-limit tests.

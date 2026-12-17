@@ -5,6 +5,7 @@ import { User } from "../models/user.model.js";
 import { clearSessionCookie } from "../config/session.js";
 import { requireAuth } from "../middleware/requireAuth.js";
 import { envelopeSchema, updateEnvelopeSchema } from "../validation/vault.schema.js";
+import { rateLimitStorage } from "../config/rate-limit-store.js";
 
 function failure(res: Response, status: number, code: string, message: string) {
   return res.status(status).json({ error: { code, message } });
@@ -40,6 +41,7 @@ vaultRouter.use((req, res, next) => {
   next();
 });
 vaultRouter.use(rateLimit({
+  ...rateLimitStorage("vault-user"),
   windowMs: 15 * 60 * 1000, limit: 60, standardHeaders: "draft-7", legacyHeaders: false,
   keyGenerator: (req) => req.session.auth!.userId,
   handler: (_req, res) => { failure(res, 429, "TOO_MANY_ATTEMPTS", "Please try again later."); },

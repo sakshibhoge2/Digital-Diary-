@@ -6,6 +6,7 @@ import { clearSessionCookie } from "../config/session.js";
 import { requireAuth } from "../middleware/requireAuth.js";
 import { createDiarySchema, diaryIdSchema, listDiariesSchema, updateDiarySchema } from "../validation/diary.schema.js";
 import { entryRouter } from "./entry.routes.js";
+import { rateLimitStorage } from "../config/rate-limit-store.js";
 
 const fail = (res: Response, status: number, code: string, message: string) =>
   res.status(status).json({ error: { code, message } });
@@ -18,6 +19,7 @@ export const diaryRouter = Router();
 diaryRouter.use((_req, res, next) => { res.setHeader("Cache-Control", "no-store"); next(); });
 diaryRouter.use(requireAuth);
 diaryRouter.use(rateLimit({
+  ...rateLimitStorage("diary-user"),
   windowMs: 15 * 60 * 1000, limit: 120, standardHeaders: "draft-7", legacyHeaders: false,
   skip: (req) => /^\/[^/]+\/entries(?:\/|$)/.test(req.path),
   keyGenerator: (req) => req.session.auth!.userId,
