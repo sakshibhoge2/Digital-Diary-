@@ -89,10 +89,10 @@ export class EntrySaver {
       if (!this.pending) {
         const document = this.options.document;
         const version = this.version;
-        if (!validEntry(document)) { this.problem = 'format'; throw new Error('Invalid writing document.'); }
         if (new TextEncoder().encode(JSON.stringify(document)).length > 512 * 1024 - 16) {
           this.problem = 'size'; throw new Error('Entry too large.');
         }
+        if (!validEntry(document)) { this.problem = 'format'; throw new Error('Invalid writing document.'); }
         const cipher = await sealEntry(key, account, diary, entry, document);
         this.pending = { version, document, cipher };
       }

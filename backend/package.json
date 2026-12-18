@@ -11,7 +11,8 @@
     "test": "node --import tsx --test tests/auth.test.mjs tests/vault.test.mjs tests/diaries.test.mjs tests/entries.test.mjs",
     "test:deployment": "npm run build && node --test tests/deployment.test.mjs",
     "test:browser": "node --import tsx tests/browser-server.mjs",
-    "test:browser-vault": "node --import tsx tests/browser-vault.mjs"
+    "test:browser-vault": "node --import tsx tests/browser-vault.mjs",
+    "test:browser-drawing": "node --import tsx tests/browser-vault.mjs --drawing"
   },
   "dependencies": {
     "argon2": "^0.45.3",

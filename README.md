@@ -40,6 +40,8 @@ Edits autosave after about 1.5 seconds. Ctrl+S or Cmd+S saves manually. Writes a
 
 See [vault security](docs/vault-security.md) for the encryption boundary and limits. Run `npm run test:browser-vault` for isolated Chrome coverage of the vault, bookshelf and writing flows.
 
+The **Draw** mode adds editable stationery strokes to the paper. See [drawing guide](docs/drawing.md) for tools, keyboard shortcuts, encrypted storage and isolated browser tests.
+
 ## Authentication
 
 Install dependencies from the project root with `npm ci`. Run `npm run dev --workspace backend` and `npm run dev` in separate terminals. Open `http://localhost:5173`. The frontend uses `/api` in all environments, and Vite proxies local API requests to port 5000.

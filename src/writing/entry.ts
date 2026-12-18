@@ -1,6 +1,8 @@
 import type { JSONContent } from '@tiptap/core';
 import { decryptText, encryptText } from '../crypto/encryption';
 import type { Ciphertext } from '../crypto/crypto.types';
+import type { DrawingDocument } from '../drawing/drawing.types';
+import { validDrawings } from '../drawing/validation';
 
 export const fonts = ['Caveat', 'Dancing Script', 'Kalam', 'Patrick Hand', 'Great Vibes', 'Cormorant Garamond', 'Inter'] as const;
 export type WritingFont = typeof fonts[number];
@@ -13,6 +15,7 @@ export type PaperStyle = 'ruled' | 'blank' | 'dotted';
 export type EntryDocument = {
   version: 1; title: string; date: string; paper: PaperStyle; content: JSONContent;
   preferences: { font: WritingFont; size: number; ink: string };
+  drawings?: DrawingDocument;
 };
 export type EncryptedEntry = {
   entryId: string; encryptedPayload: string; iv: string; encryptionVersion: 1; revision: number;
@@ -31,7 +34,7 @@ export function displayDate(value: string) {
 }
 export function hasWriting(doc: EntryDocument): boolean {
   const hasText = (n: JSONContent): boolean => !!n.text?.trim() || !!n.content?.some(hasText);
-  return !!doc.title.trim() || hasText(doc.content);
+  return !!doc.title.trim() || hasText(doc.content) || !!doc.drawings?.strokes.length;
 }
 // Accept only the small schema used by the editor. No HTML, URLs or arbitrary styles.
 export function validEntry(value: unknown): value is EntryDocument {
@@ -41,7 +44,7 @@ export function validEntry(value: unknown): value is EntryDocument {
       typeof d.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(d.date) ||
       !['ruled', 'blank', 'dotted'].includes(d.paper) || !d.preferences ||
       !fonts.includes(d.preferences.font) || !(sizes as readonly number[]).includes(d.preferences.size) ||
-      !/^#[0-9a-f]{6}$/i.test(d.preferences.ink)) return false;
+      !/^#[0-9a-f]{6}$/i.test(d.preferences.ink) || (d.drawings !== undefined && !validDrawings(d.drawings))) return false;
   const parsed = new Date(d.date + 'T12:00:00');
   if (!Number.isFinite(parsed.getTime()) || localDate(parsed) !== d.date) return false;
   let count = 0;

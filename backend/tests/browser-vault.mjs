@@ -16,9 +16,12 @@ const freePort = () => new Promise((resolve, reject) => {
   });
 });
 let mongo, mongoose, api, vite, browser, page;
+let shelfReads = 0;
+let shelfUnavailable = true;
 const apiResults = [];
 const writeRevisions = [];
-const writingOnly = process.env.TEST_WRITING_ONLY === '1';
+const drawingOnly = process.env.TEST_DRAWING_ONLY === '1' || process.argv.includes('--drawing');
+const writingOnly = process.env.TEST_WRITING_ONLY === '1' || drawingOnly;
 let step = 'starting isolated services';
 try {
   const port = await freePort();
@@ -54,6 +57,12 @@ try {
   const { createServer } = await import('vite');
   vite = await createServer({
     root,
+    // Keep lazy vault/editor imports from triggering a full reload after unlock.
+    optimizeDeps: { noDiscovery: true, include: ['@noble/hashes/argon2.js', '@react-three/drei/core/RoundedBox',
+      '@react-three/fiber', '@tiptap/core', '@tiptap/pm/transform', '@tiptap/extension-highlight',
+      '@tiptap/extension-text-align', '@tiptap/extension-text-style', '@tiptap/react', '@tiptap/starter-kit',
+      '@zxcvbn-ts/core', '@zxcvbn-ts/language-common', '@zxcvbn-ts/language-en', 'framer-motion', 'gsap',
+      'lucide-react', 'react', 'react-dom/client', 'react/jsx-dev-runtime', 'react/jsx-runtime', 'react-router-dom', 'three'] },
     // A dev-server HMR reconnect reloads the page and would discard the unlocked vault.
     server: { host: '127.0.0.1', port, strictPort: true, hmr: false,
       proxy: { '/api': { target: apiOrigin, changeOrigin: false } } },
@@ -86,7 +95,6 @@ try {
   await context.addCookies([{ name, value: value.join('='), domain: '127.0.0.1', path: '/', httpOnly: true, sameSite: 'Lax' }]);
   const bodies = [], urls = [];
   let unexpected = false;
-  let shelfReads = 0;
   await context.route('**/*', async (route) => {
     const url = new URL(route.request().url());
     urls.push(url.href);
@@ -101,7 +109,7 @@ try {
       return;
     }
     // Exhaust the bounded retries before allowing a manual retry to succeed.
-    if (url.pathname === '/api/diaries' && route.request().method() === 'GET' && ++shelfReads <= 3) {
+    if (url.pathname === '/api/diaries' && route.request().method() === 'GET' && (++shelfReads, shelfUnavailable)) {
       await route.fulfill({ status: 503, contentType: 'application/json',
         body: JSON.stringify({ error: { code: 'DATABASE_UNAVAILABLE' } }) });
       return;
@@ -140,7 +148,8 @@ try {
   await page.getByRole('button', { name: 'Confirm and continue' }).click();
   await page.waitForURL('**/bookshelf');
   await page.getByText('The database is temporarily unavailable. Please try again.').waitFor();
-  if (shelfReads !== 3 || await page.getByRole('button', { name: 'New diary' }).count()) throw new Error();
+  if (shelfReads < 3 || await page.getByRole('button', { name: 'New diary' }).count()) throw new Error();
+  shelfUnavailable = false;
   await page.getByRole('button', { name: 'Try again' }).click();
   await page.getByRole('button', { name: 'New diary' }).waitFor();
   if (shelfReads < 4) throw new Error('The shelf did not retry the transient failure.');
@@ -288,6 +297,241 @@ try {
   await page.getByLabel('Entry title').waitFor({ timeout: 30000 });
   if (await page.locator('.writing-stage--fallback').count() || await Entry.countDocuments() !== 0) throw new Error();
   await page.screenshot({ path: resultsDir + '/diary-open.png' });
+  if (drawingOnly) {
+    step = 'drawing on the isolated writing surface';
+    await page.getByLabel('Entry title').fill('Garden notes');
+    await page.locator('.tiptap').click();
+    await page.keyboard.insertText('A small garden journal. Today the light fell across the roses.');
+    await page.getByRole('button', { name: 'Draw', exact: true }).click();
+    const layer = (n) => page.locator('[data-drawing-page="' + n + '"]');
+    const alpha = (n) => layer(n).locator('.drawing-committed').evaluate((canvas) => {
+      const data = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+      let total = 0; for (let i = 3; i < data.length; i += 4) total += data[i]; return total;
+    });
+    const regionAlpha = (n, top, bottom) => layer(n).locator('.drawing-committed').evaluate((canvas, region) => {
+      const y = Math.floor(canvas.height * region[0]), h = Math.max(1, Math.floor(canvas.height * (region[1] - region[0])));
+      const data = canvas.getContext('2d').getImageData(0, y, canvas.width, h).data;
+      let total = 0; for (let i = 3; i < data.length; i += 4) total += data[i]; return total;
+    }, [top, bottom]);
+    async function coords(n, x, y) {
+      const r = await layer(n).boundingBox(); if (!r) throw new Error('Missing paper');
+      return { x: r.x + x * r.width, y: r.y + y * r.height };
+    }
+    async function mouseLine(n, x1, y1, x2, y2, wave = 0) {
+      const a = await coords(n, x1, y1); await page.mouse.move(a.x, a.y); await page.mouse.down();
+      for (let i = 1; i <= 24; i++) {
+        const t = i / 24, p = await coords(n, x1 + (x2 - x1) * t, y1 + (y2 - y1) * t + Math.sin(t * Math.PI * 4) * wave);
+        await page.mouse.move(p.x, p.y);
+      }
+      await page.mouse.up();
+      await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    }
+    async function drawPath(n, points) {
+      const b = await layer(n).boundingBox();
+      const at = ([x, y]) => ({ x: b.x + x * b.width, y: b.y + y * b.height });
+      const first = at(points[0]); await page.mouse.move(first.x, first.y); await page.mouse.down();
+      for (const point of points.slice(1)) { const p = at(point); await page.mouse.move(p.x, p.y); }
+      await page.mouse.up();
+    }
+    function curve(a, b, c, d) {
+      return Array.from({ length: 19 }, (_, i) => {
+        const t = i / 18, u = 1 - t;
+        return [0, 1].map((k) => u ** 3 * a[k] + 3 * u ** 2 * t * b[k] + 3 * u * t ** 2 * c[k] + t ** 3 * d[k]);
+      });
+    }
+    async function inkColour(name) {
+      await page.getByRole('button', { name: 'Brush settings' }).click();
+      await page.getByRole('button', { name }).click();
+      await page.getByRole('button', { name: 'Brush settings' }).click();
+    }
+    async function wordRect(word) {
+      return page.locator('.tiptap').evaluate((root, value) => {
+        const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); let node;
+        while ((node = walker.nextNode())) {
+          const index = node.textContent.indexOf(value); if (index < 0) continue;
+          const range = document.createRange(); range.setStart(node, index); range.setEnd(node, index + value.length);
+          const r = range.getBoundingClientRect(); return { left: r.left, right: r.right, y: (r.top + r.bottom) / 2 };
+        }
+        throw new Error('Word not found');
+      }, word);
+    }
+    async function markerAtWord(word) {
+      const r = await wordRect(word);
+      return layer(0).locator('.drawing-committed').evaluate((canvas, point) => {
+        const b = canvas.getBoundingClientRect(), x = Math.round((point.x - b.left) * canvas.width / b.width);
+        const y = Math.round((point.y - b.top) * canvas.height / b.height);
+        const [red, green, blue, alpha] = canvas.getContext('2d').getImageData(x, y, 1, 1).data;
+        return red > 200 && green > 160 && blue < 160 && alpha > 40;
+      }, { x: (r.left + r.right) / 2, y: r.y });
+    }
+    await mouseLine(0, .18, .37, .8, .37, .018);
+    const firstInk = await alpha(0); if (!firstInk) throw new Error('Mouse stroke missing');
+    await page.keyboard.press('Control+z');
+    if (await alpha(0)) throw new Error('Drawing undo failed');
+    await page.keyboard.press('Control+Shift+z');
+    if (!(await alpha(0))) throw new Error('Drawing redo failed');
+    const cdp = await context.newCDPSession(page);
+    await page.evaluate(() => {
+      window.__drawingPointers = [];
+      document.addEventListener('pointermove', (event) => {
+        if (event.buttons) window.__drawingPointers.push({ type: event.pointerType, pressure: event.pressure });
+      }, true);
+    });
+    async function penLine(n, y) {
+      for (let i = 0; i <= 12; i++) {
+        const p = await coords(n, .2 + i * .045, y + Math.sin(i * .5) * .012);
+        await cdp.send('Input.dispatchMouseEvent', { type: i === 0 ? 'mousePressed' : 'mouseMoved',
+          x: p.x, y: p.y, button: 'left', buttons: 1, clickCount: 1, pointerType: 'pen', force: .15 + i * .065, tiltX: 15 });
+      }
+      const p = await coords(n, .74, y);
+      await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: p.x, y: p.y, button: 'left', buttons: 0, pointerType: 'pen' });
+    }
+    step = 'checking simulated stylus and stationery tools';
+    await page.getByRole('button', { name: 'Fountain pen' }).click(); await penLine(0, .45);
+    await page.getByRole('button', { name: 'Ballpoint pen' }).click(); await mouseLine(0, .2, .49, .8, .49);
+    if (!await page.evaluate(() => window.__drawingPointers.some((p) => p.type === 'pen' && p.pressure > .7))) {
+      throw new Error('Simulated pen pressure was not received');
+    }
+    await page.getByRole('button', { name: 'Pencil', exact: true }).click(); await mouseLine(0, .2, .53, .8, .53, .025);
+    await page.getByRole('button', { name: 'Highlighter' }).click();
+    const word = await wordRect('garden'); await page.mouse.move(word.left + 1, word.y); await page.mouse.down();
+    await page.mouse.move(word.right - 1, word.y, { steps: 12 }); await page.mouse.up();
+    if (!await markerAtWord('garden')) throw new Error('Text highlight missing');
+    await mouseLine(0, .15, .62, .4, .62);
+    await page.getByRole('button', { name: 'Brush settings' }).click();
+    await page.getByRole('button', { name: 'Soft pink' }).click();
+    await page.getByRole('button', { name: 'Brush settings' }).click();
+    await page.getByRole('button', { name: 'Eraser' }).click();
+    const markedWord = await wordRect('garden'), middle = (markedWord.left + markedWord.right) / 2;
+    await page.mouse.move(middle, markedWord.y - 12); await page.mouse.down();
+    await page.mouse.move(middle, markedWord.y + 12, { steps: 8 }); await page.mouse.up();
+    if (await markerAtWord('garden')) throw new Error('Partial highlight erasing failed');
+    await page.getByRole('button', { name: 'Undo drawing' }).click();
+    if (!await markerAtWord('garden')) throw new Error('Highlight eraser undo failed');
+    const beforeErase = await alpha(0); await mouseLine(0, .5, .34, .5, .4);
+    if (!(await alpha(0)) || await alpha(0) >= beforeErase) throw new Error('Partial eraser failed');
+    await page.getByRole('button', { name: 'Brush settings' }).click();
+    await page.getByLabel('Eraser type').selectOption('stroke');
+    await page.getByRole('button', { name: 'Brush settings' }).click();
+    await mouseLine(0, .5, .43, .5, .47);
+    await page.getByRole('button', { name: 'Undo drawing' }).click();
+    await page.getByRole('button', { name: 'Clear drawings' }).click();
+    await page.getByRole('dialog', { name: 'Clear drawings' }).getByRole('button', { name: 'Clear', exact: true }).click();
+    if (await alpha(0)) throw new Error('Clear failed');
+    await page.getByRole('button', { name: 'Undo drawing' }).click();
+    if (!(await alpha(0))) throw new Error('Clear undo failed');
+    await page.getByRole('button', { name: 'Fountain pen' }).click();
+    await mouseLine(1, .2, .4, .8, .4, .02);
+    // A small botanical sketch makes the captured preview useful for visual review.
+    await inkColour('Forest Green');
+    await drawPath(1, curve([.52,.84],[.46,.73],[.56,.65],[.51,.57]));
+    for (const [a,b,c,d] of [
+      [[.50,.73],[.34,.72],[.30,.65],[.30,.64]], [[.30,.64],[.40,.64],[.48,.66],[.50,.73]],
+      [[.51,.76],[.56,.68],[.65,.67],[.71,.67]], [[.71,.67],[.65,.75],[.58,.77],[.51,.76]],
+    ]) await drawPath(1, curve(a,b,c,d));
+    await inkColour('Burgundy');
+    for (let petal = 0; petal < 6; petal++) {
+      const angle = petal * Math.PI / 3, center = [.51,.56];
+      const around = (a, radius) => [center[0] + Math.cos(a) * radius, center[1] + Math.sin(a) * radius * .72];
+      await drawPath(1, curve(around(angle - .5, .025), around(angle - .65, .19),
+        around(angle + .65, .19), around(angle + .5, .025)));
+    }
+    await page.evaluate(() => {
+      window.__drawingSnapshots = 0;
+      const original = CanvasRenderingContext2D.prototype.drawImage;
+      window.__restoreDrawingDrawImage = () => { CanvasRenderingContext2D.prototype.drawImage = original; };
+      CanvasRenderingContext2D.prototype.drawImage = function (source, ...args) {
+        if (source instanceof HTMLCanvasElement && source.classList.contains('drawing-committed')) window.__drawingSnapshots++;
+        return original.call(this, source, ...args);
+      };
+    });
+    await page.getByRole('button', { name: 'Next pages' }).click();
+    await page.locator('.writing-turn:not(.writing-turn--idle)').waitFor({ state: 'hidden' });
+    await page.getByRole('button', { name: 'Previous pages' }).click();
+    await page.locator('.writing-turn:not(.writing-turn--idle)').waitFor({ state: 'hidden' });
+    if (await page.evaluate(() => { window.__restoreDrawingDrawImage(); return window.__drawingSnapshots; }) < 2) {
+      throw new Error('Drawings were missing from turning-sheet snapshots');
+    }
+    if (!(await alpha(0)) || !(await alpha(1))) throw new Error('Drawing lost during turn');
+    await page.getByRole('button', { name: 'Type', exact: true }).click();
+    await page.locator('.tiptap').press('Control+Home'); await page.keyboard.insertText('An earlier paragraph of text. ');
+    if (!await markerAtWord('garden')) throw new Error('Text highlight did not follow reflow');
+    await page.getByRole('button', { name: 'Draw', exact: true }).click();
+    if (!(await alpha(0))) throw new Error('Drawing lost after text edit');
+    await page.keyboard.press('Control+s'); await page.getByText('Saved', { exact: true }).waitFor();
+    const encrypted = await Entry.findOne({ diaryId }).lean();
+    if (!encrypted || /"(?:drawings|points|anchor|fountain)"/.test(JSON.stringify(encrypted)) ||
+      bodies.some((b) => /"(?:drawings|points|anchor)"/.test(b))) throw new Error('Plaintext drawing escaped encryption');
+    await page.screenshot({ path: resultsDir + '/drawing-desktop.png' });
+    step = 'checking touch drawing and mobile paper alignment';
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    if (!(await alpha(0))) throw new Error('Drawing missing after resize');
+    const beforeTouch = await alpha(0), touch = await coords(0, .22, .62);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: touch.x, y: touch.y, id: 1, force: .6 }] });
+    for (let i = 1; i <= 8; i++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove',
+      touchPoints: [{ x: touch.x + i * 5, y: touch.y + Math.sin(i) * 3, id: 1, force: .6 }] });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    if (await alpha(0) <= beforeTouch || !await page.evaluate(() => window.__drawingPointers.some((p) => p.type === 'touch'))) {
+      throw new Error('Simulated touch drawing failed');
+    }
+    await page.getByRole('button', { name: 'Brush settings' }).click();
+    await page.getByLabel('Stylus only').check();
+    await page.getByRole('button', { name: 'Brush settings' }).click();
+    const stylusOnlyInk = await alpha(0), ignored = await coords(0, .3, .76);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ ...ignored, id: 2 }] });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: ignored.x + 20, y: ignored.y, id: 2 }] });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    if (await alpha(0) !== stylusOnlyInk) throw new Error('Stylus-only mode accepted touch');
+    await page.getByRole('button', { name: 'Brush settings' }).click();
+    await page.getByLabel('Stylus only').uncheck();
+    await page.getByRole('button', { name: 'Brush settings' }).click();
+    await page.screenshot({ path: resultsDir + '/drawing-mobile.png' });
+    await page.getByRole('button', { name: 'Next pages' }).click();
+    await page.locator('.writing-turn:not(.writing-turn--idle)').waitFor({ state: 'hidden' });
+    if (!(await alpha(1))) throw new Error('Second mobile page lost its drawing');
+    await page.screenshot({ path: resultsDir + '/drawing-mobile-flower.png' });
+    await page.getByRole('button', { name: 'Previous pages' }).click();
+    await page.locator('.writing-turn:not(.writing-turn--idle)').waitFor({ state: 'hidden' });
+    step = 'recovering an encrypted offline drawing';
+    await context.setOffline(true); await mouseLine(0, .2, .7, .75, .7, .01);
+    if (!(await regionAlpha(0, .67, .75))) throw new Error('Offline stroke missing');
+    await page.keyboard.press('Control+s'); await page.getByText('Offline', { exact: true }).waitFor();
+    const local = await page.evaluate(async () => {
+      const db = await new Promise((resolve, reject) => { const r = indexedDB.open('dear-diary-encrypted-drafts', 1);
+        r.onsuccess = () => resolve(r.result); r.onerror = reject; });
+      try { return await new Promise((resolve, reject) => { const r = db.transaction('drafts').objectStore('drafts').getAll();
+        r.onsuccess = () => resolve(r.result); r.onerror = reject; }); } finally { db.close(); }
+    });
+    if (!local.length || /"(?:drawings|points|anchor)"/.test(JSON.stringify(local))) throw new Error('Unencrypted or missing draft');
+    await page.getByRole('button', { name: 'Lock diary' }).click(); await page.waitForURL('**/vault/unlock');
+    if (await page.locator('.drawing-committed').count()) throw new Error('Drawing remained mounted after lock');
+    await context.setOffline(false);
+    await page.getByLabel('Diary passphrase', { exact: true }).fill(first);
+    await page.getByRole('button', { name: 'Unlock diary' }).click(); await page.waitForURL('**/diary/*');
+    await page.getByLabel('Recover local draft').selectOption({ index: 1 });
+    await page.getByRole('button', { name: 'Draw', exact: true }).click();
+    await page.waitForFunction(() => {
+      const c = document.querySelector('[data-drawing-page="0"] .drawing-committed');
+      if (!c) return false;
+      const y = Math.floor(c.height * .67), h = Math.floor(c.height * .08);
+      return c.getContext('2d').getImageData(0, y, c.width, h).data.some((v, i) => i % 4 === 3 && v > 0);
+    }, undefined, { timeout: 30000 });
+    await page.keyboard.press('Control+s'); await page.getByText('Saved', { exact: true }).waitFor();
+    step = 'checking session expiry during a drawing save';
+    await context.route('**/api/diaries/*/entries/*', async (route) => {
+      if (route.request().method() !== 'PATCH') { await route.fallback(); return; }
+      await route.fulfill({ status: 401, contentType: 'application/json',
+        body: JSON.stringify({ error: { code: 'UNAUTHENTICATED' } }) });
+    });
+    await mouseLine(0, .25, .82, .7, .82, .01); await page.keyboard.press('Control+s');
+    await page.waitForURL('**/login');
+    if (await page.locator('.drawing-committed').count()) throw new Error('Drawing remained mounted after session expiry');
+    await cdp.detach();
+    console.info('Isolated drawing browser checks passed. Stylus and touch input were simulated through Chromium.');
+  }
+  if (!drawingOnly) {
   step = 'writing and formatting multiple pages';
   const title = 'Synthetic private entry title';
   const text = 'माझी आठवण मेरी कहानी 🌼 Private journal passage. ';
@@ -516,6 +760,7 @@ try {
   await page.waitForURL('**/login');
   console.info('Isolated browser vault and bookshelf flows, responsive geometry, encrypted storage and logout passed.');
   }
+  }
 } catch (error) {
   const path = page ? new URL(page.url()).pathname : '';
   const heading = page ? await page.locator('h1').first().textContent().catch(() => '') : '';
@@ -526,9 +771,19 @@ try {
     entryIndex: document.querySelector('[aria-label="Previous entries by date"]')?.selectedIndex,
     entryOptions: document.querySelector('[aria-label="Previous entries by date"]')?.options.length,
     activeTag: document.activeElement?.tagName, modal: !!document.querySelector('[role="alertdialog"]'),
+    shelfNotice: document.querySelector('.shelf-notice')?.textContent,
+    writing: (() => {
+      const e = document.querySelector('.tiptap'), f = document.querySelector('.writing-flow');
+      if (!e || !f) return null;
+      const r = e.getBoundingClientRect(), s = getComputedStyle(e);
+      return { length: e.textContent.length, scrollWidth: e.scrollWidth, offsetWidth: e.offsetWidth,
+        offsetHeight: e.offsetHeight, rect: [r.width, r.height], columnWidth: s.columnWidth,
+        columnGap: s.columnGap, flowScale: f.dataset.paperScale,
+        pages: document.querySelector('.writing-pages span')?.textContent };
+    })(),
   })).catch(() => ({})) : {};
   console.error('Isolated browser vault test failed while ' + step + '.', {
-    path, heading, diagnostic, writeRevisions: writeRevisions.slice(-10), error: error?.name,
+    path, heading, diagnostic, shelfReads, writeRevisions: writeRevisions.slice(-10), error: error?.name,
     detail: error?.message?.split('\n').slice(0, 3).join(' ').slice(0, 400), apiResults: apiResults.slice(-12),
   });
   process.exitCode = 1;

@@ -303,7 +303,7 @@ function ActiveEditor({ saver, initial, cover, coverTitle, existing }: {
     </div>}
     {state === 'failed' && saver.failureReason && <div className="writing-warning" role="alert">
       {saver.failureReason === 'size'
-        ? 'This entry exceeds the 512 KiB encrypted limit. Move some writing into a new entry before saving.'
+        ? 'This entry exceeds the 512 KiB encrypted limit. Erase some drawings or move writing into a new entry before saving. Your changes remain available here and in local recovery when storage is available.'
         : 'This entry could not be validated. Keep this tab open and copy your writing before leaving.'}
     </div>}
     {state === 'conflict' && <div className="writing-conflict" role="alert">

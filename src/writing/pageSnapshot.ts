@@ -31,7 +31,8 @@ export function snapshotPage(root: HTMLElement, rect: DOMRect): HTMLCanvasElemen
   }
   const flow = root.querySelector<HTMLElement>('.writing-flow');
   const flowLeft = flow?.getBoundingClientRect().left ?? 0;
-  const gap = flow ? parseFloat(getComputedStyle(flow).getPropertyValue('--column-gap')) : 0;
+  const scale = Number(flow?.dataset.paperScale) || 1;
+  const gap = flow ? parseFloat(getComputedStyle(flow).getPropertyValue('--column-gap')) * scale : 0;
   const step = flow ? flow.getBoundingClientRect().width + gap : 0;
   const column = step ? Math.floor((rect.left + rect.width / 2 - flowLeft + gap / 2) / step) : 0;
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
@@ -42,7 +43,8 @@ export function snapshotPage(root: HTMLElement, rect: DOMRect): HTMLCanvasElemen
     const parent = node.parentElement;
     if (!parent || !text) continue;
     const style = getComputedStyle(parent);
-    ctx.font = style.fontStyle + ' ' + style.fontWeight + ' ' + style.fontSize + ' ' + style.fontFamily;
+    const fontSize = parseFloat(style.fontSize) * (parent.closest('.writing-flow') ? scale : 1);
+    ctx.font = style.fontStyle + ' ' + style.fontWeight + ' ' + fontSize + 'px ' + style.fontFamily;
     ctx.fillStyle = style.color;
     ctx.textBaseline = 'alphabetic';
     const range = document.createRange();
@@ -69,17 +71,24 @@ export function snapshotPage(root: HTMLElement, rect: DOMRect): HTMLCanvasElemen
       if (!boxes.some((r) => r.right > rect.left && r.left < rect.right && r.bottom > rect.top && r.top < rect.bottom)) continue;
       if (boxes.length === 1) {
         const r = boxes[0];
-        ctx.fillText(match[0], r.left - rect.left, r.top - rect.top + parseFloat(style.fontSize) * .82);
+        ctx.fillText(match[0], r.left - rect.left, r.top - rect.top + fontSize * .82);
       } else {
         let offset = start;
         for (const char of Array.from(match[0])) {
           range.setStart(node, offset); offset += char.length; range.setEnd(node, offset);
           const r = range.getBoundingClientRect();
-          if (r.right > rect.left && r.left < rect.right) ctx.fillText(char, r.left - rect.left, r.top - rect.top + parseFloat(style.fontSize) * .82);
+          if (r.right > rect.left && r.left < rect.right) ctx.fillText(char, r.left - rect.left, r.top - rect.top + fontSize * .82);
         }
       }
     }
     range.detach();
+  }
+  // Draw the visible paper layer into the transient sheet texture. It never leaves memory.
+  for (const layer of root.querySelectorAll<HTMLCanvasElement>('.drawing-committed')) {
+    const r = layer.getBoundingClientRect();
+    if (r.right > rect.left && r.left < rect.right && r.bottom > rect.top && r.top < rect.bottom && layer.width && layer.height) {
+      ctx.drawImage(layer, r.left - rect.left, r.top - rect.top, r.width, r.height);
+    }
   }
   return canvas;
 }
