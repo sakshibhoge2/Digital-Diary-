@@ -15,6 +15,8 @@
     "test": "vitest run",
     "test:browser-crypto": "node tests/run-browser-crypto.mjs",
     "test:browser-vault": "npm --prefix backend run test:browser-vault",
+    "assets:desks": "node --import tsx scripts/generate-desk-previews.mjs",
+    "test:desks-assets": "node --import tsx scripts/generate-desk-previews.mjs --check",
     "test:vercel-build": "node scripts/verify-vercel-build.mjs"
   },
   "dependencies": {

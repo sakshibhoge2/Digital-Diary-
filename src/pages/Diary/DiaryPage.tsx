@@ -30,7 +30,7 @@ export function DiaryPage() {
   }, [cached, key, user, diaryId, library.loading, attempt]);
   const diary = cached ?? (loaded?.id === diaryId ? loaded : null);
   if (diary?.metadata) return <Suspense fallback={<div className="detail-notice" role="status">Opening writing pages…</div>}>
-    <WritingDesk key={diary.id} diaryId={diary.id} cover={diary.metadata.cover} coverTitle={diary.metadata.title} />
+    <WritingDesk key={diary.id} diary={diary} />
   </Suspense>;
   return <main className="diary-desk" style={{ backgroundImage: 'url("' + diaryAssets.background + '")' }}>
     <Link className="back-to-shelf" to="/bookshelf"><ArrowLeft size={19} /> Back to bookshelf</Link>

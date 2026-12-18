@@ -9,6 +9,7 @@ import { TurningPage, type PageTurnClips, type PageTurnRequest } from './diary/T
 import { DIARY } from './diary/dimensions';
 import { CameraControls } from './environment/CameraControls';
 import type { CoverId } from '../../bookshelf/covers';
+import type { Personalisation } from '../../personalisation/settings';
 
 function SceneReady({ onReady }: { onReady: () => void }) {
   useEffect(onReady, [onReady]);
@@ -42,6 +43,7 @@ export function DiaryScene({
   onReady,
   selectedCover,
   selectedTitle,
+  personalisation,
   onUnavailable,
   instantResize = false,
 }: {
@@ -55,6 +57,7 @@ export function DiaryScene({
   onReady: () => void;
   selectedCover?: CoverId;
   selectedTitle?: string;
+  personalisation?: Personalisation;
   onUnavailable?: () => void;
   instantResize?: boolean;
 }) {
@@ -115,7 +118,7 @@ export function DiaryScene({
           <planeGeometry args={[isOpen ? DIARY.spreadWidth + 0.35 : DIARY.width + 0.35, DIARY.height + 0.35]} />
           <shadowMaterial transparent opacity={0.2} />
         </mesh>
-        <DiaryBook isOpen={isOpen} onOpen={onOpen} coverRef={coverRef} selectedCover={selectedCover} selectedTitle={selectedTitle} />
+        <DiaryBook isOpen={isOpen} onOpen={onOpen} coverRef={coverRef} selectedCover={selectedCover} selectedTitle={selectedTitle} personalisation={personalisation} />
         {!selectedCover && <RosePreload />}
         <SceneReady onReady={onReady} />
         {isOpen && pageTurn && (

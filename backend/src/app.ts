@@ -41,11 +41,13 @@ export function createApp(sessionStore?: session.Store) {
     skip: (req) => entryPath.test(req.path),
   }));
   const entryJson = express.json({ limit: "720kb" });
+  const diaryJson = express.json({ limit: "720kb" });
   const smallJson = express.json({ limit: "8kb" });
   const defaultJson = express.json({ limit: "100kb" });
   app.use((req, res, next) => {
     // Select exactly one parser. Subsequent parsers can reject a consumed large PATCH body.
     if (/^\/api\/diaries\/[^/]+\/entries(?:\/|$)/.test(req.path)) return entryJson(req, res, next);
+    if (/^\/api\/diaries(?:\/|$)/.test(req.path)) return diaryJson(req, res, next);
     if (/^\/api\/(?:diaries|vault)(?:\/|$)/.test(req.path)) return smallJson(req, res, next);
     return defaultJson(req, res, next);
   });

@@ -12,7 +12,7 @@ export type VaultEnvelope = {
 };
 export type StoredVaultEnvelope = VaultEnvelope & { revision: number };
 export type Ciphertext = { version: 1; iv: string; ciphertext: string };
-export type RecordPurpose = 'diary-entry' | 'entry-draft' | 'diary-title' | 'diary-metadata' | 'attachment';
+export type RecordPurpose = 'diary-entry' | 'entry-draft' | 'diary-title' | 'diary-metadata' | 'personalisation-draft';
 export type EncryptionPurpose = RecordPurpose | 'passphrase-wrap' | 'recovery-wrap';
 
 export function validateKdf(value: unknown): asserts value is KdfParameters {

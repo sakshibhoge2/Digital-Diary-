@@ -1,4 +1,7 @@
-import { Extension } from '@tiptap/core';
+import { Extension, Node, mergeAttributes } from '@tiptap/core';
+import type { DOMOutputSpec } from '@tiptap/pm/model';
+import { validSignature, type Signature } from '../personalisation/settings';
+import { signatureSegments } from '../personalisation/Signature';
 import StarterKit from '@tiptap/starter-kit';
 import { Color, FontFamily, FontSize, TextStyle } from '@tiptap/extension-text-style';
 import TextAlign from '@tiptap/extension-text-align';
@@ -7,12 +10,26 @@ import type { Editor, JSONContent } from '@tiptap/core';
 import { newEntry, validEntry } from './entry';
 import { clipboardHtml } from './clipboard';
 
+const DiarySignature = Node.create({
+  name: 'signature', group: 'inline', inline: true, atom: true, selectable: true,
+  addAttributes() { return { signature: { default: null, rendered: false } }; },
+  parseHTML() { return []; },
+  renderHTML({ node, HTMLAttributes }) {
+    const value: unknown = node.attrs.signature;
+    if (!validSignature(value)) return ['span', {}, 'Signature'];
+    const paths = signatureSegments(value as Signature).map((s) => ['path', {
+      d: s.d, stroke: value.colour, 'stroke-width': s.width, 'stroke-linecap': 'round', fill: 'none',
+    }]);
+    return ['span', mergeAttributes(HTMLAttributes, { class: 'inserted-signature', contenteditable: 'false' }),
+      ['http://www.w3.org/2000/svg svg', { viewBox: '0 0 600 220', role: 'img', 'aria-label': 'Handwritten signature' }, ...paths]] as unknown as DOMOutputSpec;
+  },
+});
 export const writingExtensions = [
   StarterKit.configure({ blockquote: false, code: false, codeBlock: false, heading: false,
     horizontalRule: false, bulletList: false, orderedList: false, listItem: false, listKeymap: false, link: false }),
   TextStyle, Color, FontFamily, FontSize,
   TextAlign.configure({ types: ['paragraph'], alignments: ['left', 'center', 'right'] }),
-  Highlight.configure({ multicolor: true }),
+  Highlight.configure({ multicolor: true }), DiarySignature,
 ];
 const mime = 'application/x-dear-diary-fragment';
 function copySelection(editor: Editor, event: ClipboardEvent, cut: boolean) {

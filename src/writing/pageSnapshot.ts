@@ -8,16 +8,36 @@ export function snapshotPage(root: HTMLElement, rect: DOMRect): HTMLCanvasElemen
   ctx.scale(canvas.width / rect.width, canvas.height / rect.height);
   const leaf = [...root.querySelectorAll<HTMLElement>('.writing-leaf')]
     .find((el) => Math.abs(el.getBoundingClientRect().left - rect.left) < 2);
-  const line = parseFloat(getComputedStyle(root).getPropertyValue('--writing-line')) || 36;
+  const rootStyle = getComputedStyle(root);
+  const personal = leaf?.classList.contains('personal-paper');
+  const line = parseFloat(rootStyle.getPropertyValue(personal ? '--personal-line-spacing' : '--writing-line')) || 36;
+  const margin = personal ? (parseFloat(rootStyle.getPropertyValue('--paper-margin')) || 9) / 100 : .09;
+  if (personal) {
+    ctx.save();
+    ctx.globalAlpha = leaf?.classList.contains('personal-paper--dark') ? .94 : .38;
+    ctx.fillStyle = rootStyle.getPropertyValue('--paper-tint') || '#f1dfbb';
+    ctx.fillRect(0, 0, rect.width, rect.height);
+    ctx.restore();
+  }
   if (leaf && !leaf.classList.contains('paper-blank')) {
-    ctx.fillStyle = '#9c79473b';
+    ctx.fillStyle = personal ? rootStyle.getPropertyValue('--paper-line') || '#9c7947' : '#9c7947';
+    ctx.globalAlpha = personal ? (parseFloat(rootStyle.getPropertyValue('--paper-opacity')) || 0) / 100 : .24;
     for (let y = rect.height * .18 + line - 1; y < rect.height * .92; y += line) {
       if (leaf.classList.contains('paper-dotted')) {
-        for (let x = rect.width * .09; x < rect.width * .91; x += 12) {
+        for (let x = rect.width * margin; x < rect.width * (1 - margin); x += 12) {
           ctx.beginPath(); ctx.arc(x, y, 1, 0, Math.PI * 2); ctx.fill();
         }
-      } else ctx.fillRect(rect.width * .09, y, rect.width * .82, 1);
+      } else ctx.fillRect(rect.width * margin, y, rect.width * (1 - margin * 2), 1);
     }
+    if (leaf.classList.contains('paper-square-grid')) {
+      for (let x = rect.width * margin; x < rect.width * (1 - margin); x += line) {
+        ctx.fillRect(x, rect.height * .18, 1, rect.height * .74);
+      }
+    }
+    if (personal && rootStyle.getPropertyValue('--personal-margin-line').trim() === '1px') {
+      ctx.fillRect(rect.width * margin, rect.height * .18, 1, rect.height * .74);
+    }
+    ctx.globalAlpha = 1;
   }
   const visible = (el: Element) => getComputedStyle(el).visibility !== 'hidden' && getComputedStyle(el).display !== 'none';
   function drawScrapbook(layer: 'back' | 'front') {
@@ -115,6 +135,18 @@ export function snapshotPage(root: HTMLElement, rect: DOMRect): HTMLCanvasElemen
     ctx.save(); ctx.beginPath();
     ctx.rect(leaf.left - rect.left, leaf.top - rect.top, leaf.width, leaf.height); ctx.clip();
     ctx.drawImage(image, r.left - rect.left, r.top - rect.top, r.width, r.height); ctx.restore();
+  }
+  for (const svg of root.querySelectorAll<SVGSVGElement>('.inserted-signature svg')) {
+    const r = svg.getBoundingClientRect();
+    if (!r.width || !r.height || r.right <= rect.left || r.left >= rect.right) continue;
+    ctx.save(); ctx.translate(r.left - rect.left, r.top - rect.top); ctx.scale(r.width / 600, r.height / 220);
+    for (const path of svg.querySelectorAll('path')) {
+      const d = path.getAttribute('d'); if (!d) continue;
+      ctx.strokeStyle = path.getAttribute('stroke') || '#653c25';
+      ctx.lineWidth = Number(path.getAttribute('stroke-width')) || 3; ctx.lineCap = 'round';
+      ctx.stroke(new Path2D(d));
+    }
+    ctx.restore();
   }
   for (const el of root.querySelectorAll<HTMLInputElement | HTMLSelectElement>('.memory-pages input, .memory-pages select')) {
     if (!visible(el)) continue;

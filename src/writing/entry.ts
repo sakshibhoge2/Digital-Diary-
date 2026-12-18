@@ -7,11 +7,11 @@ import { validPhotos, type PhotoDocument } from '../photos/photo.types';
 import { validDecorations, type DecorationDocument } from '../studio/decoration.types';
 import { validMemory, type MemoryMetadata } from '../memories/memory.types';
 import { dateParts, localCalendarDate, localDate } from '../memories/calendar';
+import { validSignature, type Personalisation } from '../personalisation/settings';
+import { fonts, sizes, type WritingFont } from './typography';
+export { fonts, sizes, type WritingFont } from './typography';
 export { localDate } from '../memories/calendar';
 
-export const fonts = ['Caveat', 'Dancing Script', 'Kalam', 'Patrick Hand', 'Great Vibes', 'Cormorant Garamond', 'Inter'] as const;
-export type WritingFont = typeof fonts[number];
-export const sizes = [16, 18, 20, 22, 24, 26, 28, 32, 36] as const;
 export const inks = [
   ['Royal blue', '#182B52'], ['Black', '#202020'], ['Burgundy', '#832D3B'],
   ['Forest green', '#304D36'], ['Vintage brown', '#653C25'], ['Purple', '#64427A'],
@@ -24,14 +24,18 @@ export type EntryDocument = {
   photos?: PhotoDocument;
   decorations?: DecorationDocument;
   memory?: MemoryMetadata;
+  paperOverride?: boolean;
 };
 export type EncryptedEntry = {
   entryId: string; encryptedPayload: string; iv: string; encryptionVersion: 1; revision: number;
 };
 export const emptyContent: JSONContent = { type: 'doc', content: [{ type: 'paragraph' }] };
-export function newEntry(date = localDate()): EntryDocument {
+export function newEntry(date = localDate(), settings?: Personalisation): EntryDocument {
+  const h = settings?.handwriting;
+  const layout = settings?.paper.layout.toLowerCase();
   return { version: 1, title: '', date, paper: 'ruled', content: structuredClone(emptyContent),
-    preferences: { font: 'Caveat', size: 24, ink: '#182B52' } };
+    ...(layout === 'blank' || layout === 'dotted' ? { paper: layout } : {}),
+    preferences: h ? { font: h.font, size: h.size, ink: h.ink } : { font: 'Caveat', size: 24, ink: '#182B52' } };
 }
 export function displayDate(value: string) {
   const parts = dateParts(value);
@@ -39,7 +43,7 @@ export function displayDate(value: string) {
     .format(localCalendarDate(...parts)) : 'Date unknown';
 }
 export function hasWriting(doc: EntryDocument): boolean {
-  const hasText = (n: JSONContent): boolean => !!n.text?.trim() || !!n.content?.some(hasText);
+  const hasText = (n: JSONContent): boolean => n.type === 'signature' || !!n.text?.trim() || !!n.content?.some(hasText);
   return !!doc.title.trim() || hasText(doc.content) || !!doc.drawings?.strokes.length || !!doc.photos?.items.length ||
     !!doc.decorations?.items.length || !!doc.memory?.mood || !!doc.memory?.weather || !!doc.memory?.favourite ||
     !!doc.memory?.bookmarks?.length;
@@ -55,14 +59,17 @@ export function validEntry(value: unknown): value is EntryDocument {
       !/^#[0-9a-f]{6}$/i.test(d.preferences.ink) || (d.drawings !== undefined && !validDrawings(d.drawings)) ||
       (d.photos !== undefined && !validPhotos(d.photos)) ||
       (d.decorations !== undefined && !validDecorations(d.decorations)) ||
-      (d.memory !== undefined && !validMemory(d.memory))) return false;
+      (d.memory !== undefined && !validMemory(d.memory)) ||
+      (d.paperOverride !== undefined && typeof d.paperOverride !== 'boolean')) return false;
   let count = 0;
   const node = (n: JSONContent, depth: number): boolean => {
     if (!n || typeof n !== 'object' || depth > 4 || ++count > 100000) return false;
-    if (!['doc', 'paragraph', 'text', 'hardBreak'].includes(n.type || '')) return false;
+    if (!['doc', 'paragraph', 'text', 'hardBreak', 'signature'].includes(n.type || '')) return false;
     if (n.content !== undefined && !Array.isArray(n.content)) return false;
     if (n.type === 'doc' && (depth !== 0 || !Array.isArray(n.content) || !n.content.length || n.content.some((c) => c?.type !== 'paragraph'))) return false;
-    if (n.type === 'paragraph' && (depth !== 1 || n.content?.some((c) => !['text', 'hardBreak'].includes(c?.type || '')))) return false;
+    if (n.type === 'paragraph' && (depth !== 1 || n.content?.some((c) => !['text', 'hardBreak', 'signature'].includes(c?.type || '')))) return false;
+    if (n.type === 'signature') return depth === 2 && !n.content && !n.marks?.length &&
+      !!n.attrs && Object.keys(n.attrs).length === 1 && validSignature(n.attrs.signature);
     if (['text', 'hardBreak'].includes(n.type || '') && (depth !== 2 || n.content)) return false;
     if (n.type !== 'paragraph' && n.attrs && Object.keys(n.attrs).length) return false;
     if (n.type !== 'text' && n.marks?.length) return false;

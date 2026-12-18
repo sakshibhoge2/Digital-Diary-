@@ -7,6 +7,7 @@ import { DIARY } from './dimensions';
 import { makeCurvedPageGeometry } from './PaperStack';
 import { covers, type CoverId } from '../../../bookshelf/covers';
 import { makeCoverArtwork } from '../../../bookshelf/coverArtwork';
+import type { Personalisation } from '../../../personalisation/settings';
 
 const COVER_ASPECT = 1086 / 1448;
 
@@ -31,17 +32,21 @@ export function DiaryCover({
   onOpen,
   selectedCover,
   selectedTitle,
+  personalisation,
 }: {
   coverRef: RefObject<THREE.Group | null>;
   isOpen: boolean;
   onOpen: () => void;
   selectedCover?: CoverId;
   selectedTitle?: string;
+  personalisation?: Personalisation;
 }) {
   const [outsideImage, insideImage] = useLoader(THREE.TextureLoader, [selectedCover ? covers[selectedCover] : diaryAssets.cover, diaryAssets.innerCover]);
   const paperImage = useLoader(THREE.TextureLoader, diaryAssets.paper);
+  // Only the cover fields affect this texture during live preview.
+  const coverSettings = useMemo(() => personalisation, [personalisation?.cover]);
   const [outsideTexture, insideTexture] = useMemo(() => {
-    const outside = selectedCover && selectedTitle ? makeCoverArtwork(outsideImage, selectedTitle, selectedCover) : outsideImage.clone();
+    const outside = selectedCover && selectedTitle ? makeCoverArtwork(outsideImage, selectedTitle, selectedCover, coverSettings) : outsideImage.clone();
     outside.colorSpace = THREE.SRGBColorSpace;
     outside.anisotropy = 8;
     // TextureLoader's default flipY maps the source top to local +Y. On the
@@ -56,7 +61,7 @@ export function DiaryCover({
     inside.rotation = Math.PI;
     inside.needsUpdate = true;
     return [outside, inside];
-  }, [insideImage, outsideImage, selectedCover, selectedTitle]);
+  }, [insideImage, outsideImage, selectedCover, selectedTitle, coverSettings]);
   useEffect(() => () => { outsideTexture.dispose(); insideTexture.dispose(); }, [outsideTexture, insideTexture]);
   const paperTexture = useMemo(() => {
     const texture = paperImage.clone();
@@ -64,6 +69,7 @@ export function DiaryCover({
     texture.anisotropy = 8;
     return texture;
   }, [paperImage]);
+  useEffect(() => () => paperTexture.dispose(), [paperTexture]);
   const leftPage = useMemo(() => {
     const page = makeCurvedPageGeometry('right');
     const uv = page.attributes.uv;

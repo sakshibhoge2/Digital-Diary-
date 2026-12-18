@@ -10,6 +10,9 @@ import { covers, shelfBackground } from '../../bookshelf/covers';
 import { getShelfLayout } from '../../bookshelf/shelfLayout';
 import { BookTitle, DiaryBook } from '../../components/bookshelf/DiaryBook';
 import { DiaryEditorDialog, type EditorMode } from '../../components/bookshelf/DiaryEditorDialog';
+import { PersonalisationStudio } from '../../personalisation/PersonalisationStudio';
+import { DiaryAudio } from '../../personalisation/DiaryAudio';
+import { volumeForEffect } from '../../personalisation/settings';
 import './bookshelf.css';
 import '@fontsource/great-vibes/latin-400.css';
 import '@fontsource/cormorant-garamond/latin-400.css';
@@ -26,11 +29,13 @@ export function BookshelfPage() {
   const reduced = useReducedMotion();
   const [size, setSize] = useState(() => ({ width: window.innerWidth, height: window.innerHeight }));
   const [page, setPage] = useState(0);
-  const [editor, setEditor] = useState<{ mode: EditorMode; diary?: ShelfDiary; returnFocus: HTMLElement | null } | null>(null);
+  const [editor, setEditor] = useState<{ mode: EditorMode | 'personalise'; diary?: ShelfDiary; returnFocus: HTMLElement | null } | null>(null);
   const [lift, setLift] = useState<{ diary: ShelfDiary; rect: DOMRect } | null>(null);
   const [error, setError] = useState('');
   const [loggingOut, setLoggingOut] = useState(false);
   const touch = useRef<{ x: number; y: number } | null>(null);
+  const audio = useRef(new DiaryAudio());
+  useEffect(() => () => audio.current.dispose(), []);
   const layout = getShelfLayout(size.width, size.height);
   const booksPerShelf = Math.max(1, layout.count - 1);
   const pages = Math.max(1, Math.ceil(library.diaries.length / booksPerShelf));
@@ -49,6 +54,10 @@ export function BookshelfPage() {
   function turn(delta: number) { setPage(Math.max(0, Math.min(pages - 1, current + delta))); }
   function open(diary: ShelfDiary, rect: DOMRect) {
     if (lift || !diary.metadata) return;
+    const sound = diary.metadata.personalisation?.sound;
+    if (sound?.effects && !sound.mutedEffects?.includes('Opening diary')) {
+      void audio.current.activate({ ...sound, ambient: false }).then(() => audio.current.play('Opening diary', volumeForEffect(sound, 'Opening diary')));
+    }
     if (reduced) navigate('/diary/' + diary.id);
     else setLift({ diary, rect });
   }
@@ -107,8 +116,12 @@ export function BookshelfPage() {
       <button aria-label="Next shelf" disabled={current === pages - 1} onClick={() => turn(1)}><ArrowRight size={20} /></button>
     </nav>}
     <Link className="shelf-recovery-link" to="/vault/recover?mode=rotate">Rotate recovery key</Link>
+    {library.offline && <p className="shelf-error" role="status">Showing encrypted cached diaries while offline.</p>}
     {error && <p className="shelf-error" role="alert">{error}</p>}
-    {editor && <DiaryEditorDialog mode={editor.mode} diary={editor.diary} returnFocus={editor.returnFocus}
+    {editor?.mode === 'personalise' && editor.diary?.metadata && <PersonalisationStudio
+      diary={library.diaries.find((d) => d.id === editor.diary!.id) ?? editor.diary}
+      returnFocus={editor.returnFocus} onClose={() => setEditor(null)} />}
+    {editor && editor.mode !== 'personalise' && <DiaryEditorDialog mode={editor.mode} diary={editor.diary} returnFocus={editor.returnFocus}
       onCreated={() => setPage(Math.floor(library.diaries.length / booksPerShelf))} onClose={() => setEditor(null)} />}
     {lift?.diary.metadata && <>
       <motion.div className="desk-transition" initial={{ opacity: 0 }} animate={{ opacity: 1 }}
@@ -118,7 +131,7 @@ export function BookshelfPage() {
         transition={{ duration: .95, ease: [.22, 1, .36, 1] }}
         onAnimationComplete={() => navigate('/diary/' + lift.diary.id, { state: { lifted: true } })}>
         <img src={covers[lift.diary.metadata.cover]} alt="" />
-        <BookTitle title={lift.diary.metadata.title} cover={lift.diary.metadata.cover} width={liftWidth} />
+        <BookTitle title={lift.diary.metadata.title} cover={lift.diary.metadata.cover} width={liftWidth} settings={lift.diary.metadata.personalisation} />
       </motion.div>
     </>}
   </main>;

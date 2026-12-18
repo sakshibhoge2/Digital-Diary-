@@ -34,23 +34,24 @@ import { MemoryNavigationBar, MemoryPages } from '../memories/MemoryPages';
 import type { MemoryNavigation } from '../memories/navigation';
 import type { Bookmark, MemoryMetadata, RibbonColor } from '../memories/memory.types';
 import { localDate } from './entry';
+import { OwnershipPage, paperVariables } from '../personalisation/Preview';
+import { paperSpacing, type Personalisation, type effects } from '../personalisation/settings';
 
 const DiaryScene = lazy(() => import('../components/three/DiaryScene').then((m) => ({ default: m.DiaryScene })));
 const noop = () => {};
 // Measure text in a fixed paper coordinate system, then scale the whole page to fit.
 // This keeps line breaks and drawing anchors stable across viewport sizes.
 const LOGICAL_PAGE_WIDTH = 440;
-const LOGICAL_MARGIN = LOGICAL_PAGE_WIDTH * .09;
-const LOGICAL_COLUMN_WIDTH = LOGICAL_PAGE_WIDTH - LOGICAL_MARGIN * 2;
-const LOGICAL_GAP = LOGICAL_MARGIN * 2;
 const NO_STROKES: ProjectedStroke[] = [];
 type Props = {
   initial: EntryDocument; cover: import('../bookshelf/covers').CoverId; coverTitle: string;
   photoStore: PhotoStore;
   navigation: MemoryNavigation;
+  personalisation?: Personalisation; playSound?: (name: typeof effects[number]) => void;
+  ownershipVisible?: boolean; setOwnershipVisible?: (v: boolean) => void;
   onChange: (document: EntryDocument) => void; onEditor?: (editor: Editor | null) => void; disabled?: boolean;
 };
-export function WritingSurface({ initial, cover, coverTitle, photoStore, navigation, onChange, onEditor, disabled = false }: Props) {
+export function WritingSurface({ initial, cover, coverTitle, photoStore, navigation, onChange, onEditor, personalisation, playSound, ownershipVisible = false, setOwnershipVisible = () => {}, disabled = false }: Props) {
   const reduced = useReducedMotion();
   const documentRef = useRef(initial);
   const [documentState, setDocumentState] = useState(initial);
@@ -62,6 +63,7 @@ export function WritingSurface({ initial, cover, coverTitle, photoStore, navigat
   const [open, setOpen] = useState(reduced);
   const [finished, setFinished] = useState(reduced);
   const [fallback, setFallback] = useState(false);
+  const lastSound = useRef(0);
   const [spread, setSpread] = useState(0);
   const spreadRef = useRef(0);
   const [textPages, setTextPages] = useState(1);
@@ -106,7 +108,11 @@ export function WritingSurface({ initial, cover, coverTitle, photoStore, navigat
   }, [visible]);
   const bounds = useMemo(() => getAuthOverlayBounds(Math.max(1, size.width), Math.max(1, size.height), mobile), [size, mobile]);
   const pageWidth = bounds.width / visible;
-  const margin = pageWidth * .09;
+  const marginRatio = (personalisation?.paper.margin ?? 9) / 100;
+  const margin = pageWidth * marginRatio;
+  const logicalMargin = LOGICAL_PAGE_WIDTH * marginRatio;
+  const logicalColumn = LOGICAL_PAGE_WIDTH - logicalMargin * 2;
+  const logicalGap = logicalMargin * 2;
   const step = pageWidth;
   const bodyHeight = Math.max(1, bounds.height * .74);
   const paperScale = Math.max(.001, pageWidth / LOGICAL_PAGE_WIDTH);
@@ -171,6 +177,9 @@ export function WritingSurface({ initial, cover, coverTitle, photoStore, navigat
       documentRef.current = next;
       setDocumentState(next);
       changeRef.current(next);
+      if (mode === 'type' && Date.now() - lastSound.current > 120) {
+        lastSound.current = Date.now(); playSound?.('Fountain pen writing');
+      }
       scheduleMeasure();
     },
     onSelectionUpdate: () => scheduleMeasure(),
@@ -210,15 +219,15 @@ export function WritingSurface({ initial, cover, coverTitle, photoStore, navigat
     if (!editor || !finished || !size.width || !size.height) return;
     const strokes = documentState.drawings?.strokes || [];
     setProjected(projectDrawings(strokes, editor, paperLayout));
-  }, [editor, finished, size.width, size.height, paperLayout, documentState.content, documentState.drawings, spread, visible]);
+  }, [editor, finished, size.width, size.height, paperLayout, documentState.content, documentState.drawings, spread, visible, personalisation?.handwriting]);
   useLayoutEffect(() => {
     if (!editor || !finished || !size.width || !size.height) return;
     setPhotoViews(projectPhotos(documentState.photos?.items || [], editor, paperLayout));
-  }, [editor, finished, size.width, size.height, paperLayout, documentState.content, documentState.photos, spread, visible]);
+  }, [editor, finished, size.width, size.height, paperLayout, documentState.content, documentState.photos, spread, visible, personalisation?.handwriting]);
   useLayoutEffect(() => {
     if (!editor || !finished || !size.width || !size.height) return;
     setDecorationViews(projectDecorations(documentState.decorations?.items || [], editor, paperLayout));
-  }, [editor, finished, size.width, size.height, paperLayout, documentState.content, documentState.decorations, spread, visible]);
+  }, [editor, finished, size.width, size.height, paperLayout, documentState.content, documentState.decorations, spread, visible, personalisation?.handwriting]);
   function scheduleMeasure() {
     cancelAnimationFrame(frame.current);
     frame.current = requestAnimationFrame(() => measureRef.current());
@@ -269,7 +278,7 @@ export function WritingSurface({ initial, cover, coverTitle, photoStore, navigat
     document.fonts.addEventListener('loadingdone', loaded);
     return () => { active = false; cancelAnimationFrame(frame.current); document.fonts.removeEventListener('loadingdone', loaded); };
   }, []);
-  useEffect(() => { scheduleMeasure(); }, [editor, size, finished, documentState.preferences.size]);
+  useEffect(() => { scheduleMeasure(); }, [editor, size, finished, documentState.preferences.size, logicalGap, personalisation?.handwriting]);
   useEffect(() => {
     const up = () => { selecting.current = false; };
     window.addEventListener('pointerup', up);
@@ -285,6 +294,7 @@ export function WritingSurface({ initial, cover, coverTitle, photoStore, navigat
     const old = spreadRef.current;
     if (index === old || index < 0 || turning.current) return;
     const direction = index > old ? 'right-to-left' : 'left-to-right';
+    playSound?.('Turning paper');
     const leaf = paperRef.current?.querySelectorAll<HTMLElement>('.writing-leaf')[mobile ? 0 : direction === 'right-to-left' ? 1 : 0];
     // Large edits can jump many sheets. Animate adjacent turns only.
     if (animate && Math.abs(index - old) === 1 && !reduced && leaf && paperRef.current) {
@@ -298,7 +308,7 @@ export function WritingSurface({ initial, cover, coverTitle, photoStore, navigat
     if (!editor || !finished || !size.width || !size.height) return;
     const root = editor.view.dom;
     const { visible: v } = layoutRef.current;
-    const count = Math.max(1, Math.ceil((root.scrollWidth + LOGICAL_GAP - 2) / LOGICAL_PAGE_WIDTH));
+    const count = Math.max(1, Math.ceil((root.scrollWidth + logicalGap - 2) / LOGICAL_PAGE_WIDTH));
     setTextPages(count);
     if (mode === 'type' && editor.isFocused && !editor.view.composing && editor.state.selection.empty && !selecting.current && !navigating.current) {
       const target = Math.floor(columnAt(editor.state.selection.head) / v);
@@ -515,6 +525,7 @@ export function WritingSurface({ initial, cover, coverTitle, photoStore, navigat
     const d: Decoration = { id: crypto.randomUUID(), assetId: id, anchor, ...g, flipX: false, flipY: false,
       opacity: 1, locked: false, layer: 'front', order: nextOrder(scrapbook(), 'front') };
     setDecorations([...decorations(), d]); setSelectedDecoration(d.id);
+    playSound?.('Placing stickers');
     setPendingAsset(null); setDrawerOpen(false); setMode('decorate');
   }
   async function addPhotos(files: FileList | File[], client?: { x: number; y: number }) {
@@ -586,6 +597,8 @@ export function WritingSurface({ initial, cover, coverTitle, photoStore, navigat
         selectedBrush.width / 2, selectedBrush.eraser);
       if (next !== materialized.strokes) setStrokes(next);
     } else {
+      if (selectedBrush.tool === 'pencil') playSound?.('Pencil writing');
+      if (selectedBrush.tool === 'fountain') playSound?.('Fountain pen writing');
       let textRange: DrawingStroke['textRange'];
       const first = points[0], last = points[points.length - 1];
       if (selectedBrush.tool === 'highlighter' && anchor.kind === 'text' && endAnchor?.kind === 'text' &&
@@ -614,8 +627,11 @@ export function WritingSurface({ initial, cover, coverTitle, photoStore, navigat
       n.content?.forEach(visit);
     };
     visit(documentState.content);
-    return Math.ceil(max * 1.5);
-  }, [documentState]);
+    return Math.ceil(max * (personalisation?.handwriting.lineHeight ?? 1.5));
+  }, [documentState, personalisation?.handwriting.lineHeight]);
+  const paperLayoutName = personalisation && !documentState.paperOverride ? personalisation.paper.layout.toLowerCase().replaceAll(' ', '-') : documentState.paper;
+  const handwriting = personalisation?.handwriting;
+  const paperStyle = personalisation ? paperVariables(personalisation) : {};
   const spreadCount = Math.max(1, Math.ceil(pages / visible));
   return <>
     {renderedView !== 'writing' && <MemoryNavigationBar view={renderedView} onView={navigation.onView} disabled={disabled || !!turn} />}
@@ -625,10 +641,11 @@ export function WritingSurface({ initial, cover, coverTitle, photoStore, navigat
       openDetails={() => navigation.onView('details')}
       openMemories={() => { navigation.onDate(documentRef.current.date || localDate()); navigation.onView('index'); }}
       openStationery={() => { setMode('decorate'); setPendingAsset(null); setDrawerOpen(true); }}
+      openOwnership={personalisation?.ownership.enabled ? () => setOwnershipVisible(true) : undefined}
       brush={brush} setBrush={setBrush} disabled={disabled || !!turn}
       canUndo={history.current.canUndo()} canRedo={history.current.canRedo()} undo={undoDrawing} redo={redoDrawing}
       pages={Array.from({ length: visible }, (_, i) => spread * visible + i)} clearPage={clearPage} />
-    {mode === 'type' && <WritingToolbar editor={disabled ? null : editor} document={documentState} onPreferences={patch} />}
+    {mode === 'type' && <WritingToolbar editor={disabled ? null : editor} document={documentState} onPreferences={patch} signature={personalisation?.signature} />}
     {mode === 'photo' && <PhotoToolbar selected={photos().find((p) => p.id === selectedPhoto)} disabled={disabled || processing || !!turn} turning={!!turn}
       onFiles={(files) => { void addPhotos(files); }} update={(change, key) => { if (selectedPhoto) updatePhoto(selectedPhoto, change, key); }}
       duplicate={() => { if (selectedPhoto) duplicatePhoto(selectedPhoto); }} remove={() => { if (selectedPhoto) removePhoto(selectedPhoto); }}
@@ -664,7 +681,7 @@ export function WritingSurface({ initial, cover, coverTitle, photoStore, navigat
         <WebGLErrorBoundary onError={unavailable}><Suspense fallback={null}>
           <DiaryScene isOpen={open} pageTurn={null} onOpen={noop} onCoverTransitionComplete={complete}
             onPageTurnComplete={noop} onPageTurnClipsChange={noop} onCameraFrame={noop} onReady={ready}
-            selectedCover={cover} selectedTitle={coverTitle} onUnavailable={unavailable} instantResize />
+            selectedCover={cover} selectedTitle={coverTitle} personalisation={personalisation} onUnavailable={unavailable} instantResize />
         </Suspense></WebGLErrorBoundary>
       </div>}
       {finished && size.width > 0 && <div className={'writing-paper' + (mode === 'photo' || mode === 'decorate' ? ' writing-paper--photos' : '') +
@@ -675,8 +692,11 @@ export function WritingSurface({ initial, cover, coverTitle, photoStore, navigat
           activePage.current = spread * visible + Math.max(0, Math.min(visible - 1, Math.floor((e.clientX - r.left) / (r.width / visible))));
         }}
         style={{ left: bounds.left, top: bounds.top, width: bounds.width, height: bounds.height,
-          '--writing-line': lineHeight * paperScale + 'px' } as React.CSSProperties}>
-        {Array.from({ length: visible }, (_, i) => <div key={i} className={'writing-leaf paper-' + (renderedView === 'writing' ? documentState.paper : 'blank')}
+          ...paperStyle, '--writing-line': lineHeight * paperScale + 'px',
+          '--personal-line-spacing': (personalisation ? paperSpacing(personalisation.paper) : lineHeight) * paperScale + 'px',
+          '--personal-margin-line': personalisation?.paper.marginLine ? '1px' : '0px' } as React.CSSProperties}>
+        {Array.from({ length: visible }, (_, i) => <div key={i} className={'writing-leaf paper-' + (renderedView === 'writing' ? paperLayoutName : 'blank') +
+          (personalisation && renderedView === 'writing' ? ' personal-paper' + (personalisation.paper.theme === 'Midnight dark paper' ? ' personal-paper--dark' : '') : '')}
           style={{ left: (i * 100 / visible) + '%', width: (100 / visible) + '%' }} />)}
         <div className={'writing-content' + (renderedView !== 'writing' ? ' writing-content--hidden' : '')}
           inert={renderedView !== 'writing' || !!turn}>
@@ -698,11 +718,16 @@ export function WritingSurface({ initial, cover, coverTitle, photoStore, navigat
               e.preventDefault(); navigatePage(spread + (e.key === 'ArrowRight' ? 1 : -1));
             }
           }}>
-          <div className="writing-flow" data-paper-scale={paperScale} style={{ width: LOGICAL_COLUMN_WIDTH,
+          <div className="writing-flow" data-paper-scale={paperScale} style={{ width: logicalColumn,
             height: bodyHeight / paperScale, bottom: 'auto', left: -spread * visible * step,
             transform: 'scale(' + paperScale + ')', transformOrigin: 'top left',
-            '--writing-line': lineHeight + 'px', '--column-width': LOGICAL_COLUMN_WIDTH + 'px',
-            '--column-gap': LOGICAL_GAP + 'px' } as React.CSSProperties}>
+            '--writing-line': lineHeight + 'px', '--column-width': logicalColumn + 'px',
+            '--column-gap': logicalGap + 'px',
+            ...(handwriting ? { '--paragraph-spacing': handwriting.paragraphSpacing + 'px', '--writing-letter-spacing': handwriting.letterSpacing + 'px',
+              '--writing-align': handwriting.alignment } : {}),
+            '--writing-font': '"' + documentState.preferences.font + '", "Noto Serif Devanagari", Georgia, serif',
+            '--writing-ink': personalisation?.paper.theme === 'Midnight dark paper' && documentState.preferences.ink.toLowerCase() === '#182b52'
+              ? '#e8dbbf' : documentState.preferences.ink, '--writing-size': documentState.preferences.size + 'px' } as React.CSSProperties}>
             <EditorContent editor={editor} />
             {!documentState.content.content?.some((n) => n.content?.length) &&
               <span className="writing-placeholder" aria-hidden="true">Dear Diary...</span>}
@@ -723,21 +748,28 @@ export function WritingSurface({ initial, cover, coverTitle, photoStore, navigat
         {documentState.drawings?.strokes.some((s) => s.anchor.detached) && <div className="drawing-anchor-warning" role="status">
           Some drawings remain on their original pages because their attached text was removed.
         </div>}
-        {Array.from({ length: visible }, (_, i) => <span className="leaf-number" key={i}
+        {(!personalisation || personalisation.paper.numbering) && Array.from({ length: visible }, (_, i) => <span className="leaf-number" key={i}
           style={{ left: (i * 100 / visible) + '%', width: (100 / visible) + '%' }}>{spread * visible + i + 1}</span>)}
         {bookmarks.map((b, index) => {
           const page = bookmarkPages[index], slot = page % visible;
           if (Math.floor(page / visible) !== spread) return null;
           const fromLeft = !mobile && slot === 0;
           const offset = 3 + (bookmarkPages.slice(0, index).filter((other) => other === page).length % 5) * 4;
-          return <button type="button" key={b.id} className={'page-ribbon ribbon--' + b.color}
-            aria-label={'Bookmark: ' + b.name} title={b.name} style={fromLeft ? { left: offset + '%' } : { right: offset + '%' }}
-            onClick={() => navigation.onView('bookmarks')} />;
+          return <button type="button" key={b.id} className={'page-ribbon ribbon--' + b.color + (personalisation?.ribbon.charm ? ' ribbon-charm' : '')}
+            aria-label={'Bookmark: ' + b.name} title={b.name} style={{ ...(fromLeft ? { left: offset + '%' } : { right: offset + '%' }),
+              ...(personalisation ? { height: (28 + personalisation.ribbon.length * .72) + 'px' } : {}) }}
+            onClick={() => navigation.onView('bookmarks')}>{personalisation?.ribbon.initials ? personalisation.cover.initials : ''}</button>;
         })}
         </div>
+        {ownershipVisible && personalisation?.ownership.enabled && renderedView === 'writing' &&
+          <div className={'ownership-overlay' + (mobile ? ' ownership-overlay--single' : '')} style={paperStyle} onClick={(e) => e.stopPropagation()}>
+            <OwnershipPage title={coverTitle} settings={personalisation} />
+            <button className="ownership-continue" type="button" onClick={() => { setOwnershipVisible(false); playSound?.('Turning paper'); }}>Continue to writing</button>
+          </div>}
         {renderedView !== 'writing' && <div className="memory-pages-container" inert={!!turn || disabled}>
           <MemoryPages key={renderedView} nav={{ ...navigation, view: renderedView }} document={documentState}
-            actions={{ update: updateMemory, addBookmark, updateBookmark, removeBookmark }} spread={spread} visible={visible} />
+            actions={{ update: updateMemory, addBookmark, updateBookmark, removeBookmark }} spread={spread} visible={visible}
+            defaultRibbon={personalisation?.ribbon.colour} />
         </div>}
         <StationaryPage turn={turn} visible={visible} />
         <WritingTurn turn={turn} mobile={mobile} height={bounds.height} done={done} />

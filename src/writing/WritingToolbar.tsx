@@ -3,9 +3,11 @@ import { useEditorState, type Editor } from '@tiptap/react';
 import { AlignCenter, AlignLeft, AlignRight, Bold, ChevronDown, Eraser, Highlighter, Italic,
   Redo2, Strikethrough, Underline, Undo2 } from 'lucide-react';
 import { fonts, inks, sizes, type EntryDocument, type PaperStyle } from './entry';
+import { validSignature, type Signature } from '../personalisation/settings';
 
-export function WritingToolbar({ editor, document, onPreferences }: {
+export function WritingToolbar({ editor, document, onPreferences, signature }: {
   editor: Editor | null; document: EntryDocument; onPreferences: (patch: Partial<EntryDocument>) => void;
+  signature?: Signature;
 }) {
   const [more, setMore] = useState(false);
   const active = useEditorState({ editor, selector: ({ editor: e }) => ({
@@ -56,6 +58,9 @@ export function WritingToolbar({ editor, document, onPreferences }: {
         }} />
       </label>
       <span className="tool-divider" />
+      {signature && validSignature(signature) && signature.strokes.length > 0 &&
+        <button type="button" disabled={!editor} onMouseDown={(e) => e.preventDefault()}
+          onClick={() => editor?.chain().focus().insertContent({ type: 'signature', attrs: { signature } }).run()}>Insert signature</button>}
       {button('Bold (Ctrl+B)', <Bold />, () => format('bold'), active?.bold)}
       {button('Italic (Ctrl+I)', <Italic />, () => format('italic'), active?.italic)}
       {button('Underline (Ctrl+U)', <Underline />, () => format('underline'), active?.underline)}
@@ -71,7 +76,7 @@ export function WritingToolbar({ editor, document, onPreferences }: {
         </div>
       </details>
       <label className="tool-select"><span className="sr-only">Paper style</span>
-        <select aria-label="Paper style" value={document.paper} onChange={(event) => onPreferences({ paper: event.target.value as PaperStyle })}>
+        <select aria-label="Paper style" value={document.paper} onChange={(event) => onPreferences({ paper: event.target.value as PaperStyle, paperOverride: true })}>
           <option value="ruled">Ruled</option><option value="blank">Blank</option><option value="dotted">Dotted</option>
         </select>
       </label>

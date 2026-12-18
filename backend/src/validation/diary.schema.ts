@@ -7,7 +7,7 @@ const encoded = (min: number, max: number) => z.string().refine((s) => {
   return bytes.length >= min && bytes.length <= max && bytes.toString("base64url") === s;
 });
 const encrypted = {
-  encryptedMetadata: encoded(16, 4096),
+  encryptedMetadata: encoded(16, 384 * 1024),
   iv: encoded(12, 12),
   encryptionVersion: z.literal(1),
 };

@@ -1,8 +1,10 @@
 import * as THREE from 'three';
 import type { CoverId } from './covers';
+import type { Personalisation } from '../personalisation/settings';
+import { coverDesign, coverLines, coverPositions, embossColours } from '../personalisation/coverDesign';
 
 // The supplied image includes transparent margins and a hanging ribbon.
-export function makeCoverArtwork(source: THREE.Texture, title: string, cover: CoverId) {
+export function makeCoverArtwork(source: THREE.Texture, title: string, cover: CoverId, settings?: Personalisation) {
   const image = source.image as HTMLImageElement;
   const canvas = document.createElement('canvas');
   canvas.width = 900; canvas.height = 1210;
@@ -33,6 +35,27 @@ export function makeCoverArtwork(source: THREE.Texture, title: string, cover: Co
     size -= 3; lines = wrap(size);
   }
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  if (settings) {
+    const c = coverDesign(settings);
+    const [light, shade] = embossColours[c.embossing];
+    const y = canvas.height * coverPositions[c.position];
+    const lines = coverLines(title, settings);
+    const sizes = lines.map((_, i) => i ? 30 : 76);
+    const total = sizes.reduce((sum, n) => sum + n * 1.15, 0);
+    const gradient = ctx.createLinearGradient(0, y - total / 2, 0, y + total / 2);
+    gradient.addColorStop(0, light); gradient.addColorStop(1, shade);
+    ctx.fillStyle = gradient; ctx.shadowColor = shade; ctx.shadowBlur = 2; ctx.shadowOffsetY = 2;
+    let top = y - total / 2;
+    lines.forEach((line, i) => {
+      const size = sizes[i];
+      ctx.font = (i ? '500 ' : '400 ') + size + 'px ' + (i ? 'Georgia, serif' : family);
+      ctx.fillText(line, 490, top + size * .58, 690);
+      top += size * 1.15;
+    });
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace; texture.anisotropy = 8;
+    return texture;
+  }
   const dark = cover === 'ivory' || cover === 'rose';
   ctx.shadowColor = dark ? '#f8e7b5' : '#291403'; ctx.shadowBlur = 3; ctx.shadowOffsetY = 2;
   const gold = ctx.createLinearGradient(0, 200, 0, 550);

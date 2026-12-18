@@ -36,7 +36,7 @@ export function DiaryEditorDialog({ mode, diary, onClose, onCreated, returnFocus
     setPending(true); setError('');
     try {
       if (mode === 'create') { await library.create(id, { title: clean, cover }); onCreated(); }
-      else if (diary?.metadata) await library.update(diary, { title: clean, cover });
+      else if (diary?.metadata) await library.update(diary, { ...diary.metadata, title: clean, cover });
       onClose();
     } catch (cause) {
       if (cause instanceof DOMException && cause.name === 'AbortError') return;
@@ -70,7 +70,7 @@ export function DiaryEditorDialog({ mode, diary, onClose, onCreated, returnFocus
         </div>
         <div className="editor-preview" aria-label="Live cover preview">
           <div className="preview-cover"><img src={covers[cover]} alt="" />
-            <BookTitle title={title.trim() || 'My little world'} cover={cover} width={210} /></div>
+            <BookTitle title={title.trim() || 'My little world'} cover={cover} width={210} settings={diary?.metadata?.personalisation} /></div>
         </div>
       </div>
       {error && <p className="editor-error" role="alert">{error}</p>}

@@ -1,10 +1,20 @@
 import { BookOpen, MoreHorizontal } from 'lucide-react';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { covers, type CoverId } from '../../bookshelf/covers';
+import { coverCssPosition, coverLines, embossColours } from '../../personalisation/coverDesign';
+import type { Personalisation } from '../../personalisation/settings';
 import { BOOK_IMAGE } from '../../bookshelf/shelfLayout';
 import type { ShelfDiary } from '../../context/DiaryLibraryContext';
 
-export function BookTitle({ title, cover, width }: { title: string; cover: CoverId; width: number }) {
+export function BookTitle({ title, cover, width, settings }: { title: string; cover: CoverId; width: number; settings?: Personalisation }) {
+  if (settings) {
+    const [light, shade] = embossColours[settings.cover.embossing];
+    return <span className="custom-cover-lettering" aria-hidden="true" style={{
+      top: coverCssPosition(settings) + '%', color: light, textShadow: '0 1px 1px ' + shade + ', 0 -1px 1px ' + shade,
+    }}>
+      {coverLines(title, settings).map((line, i) => <span key={i} style={{ fontSize: i ? Math.max(8, width * .033) : Math.max(11, width * .085) }}>{line}</span>)}
+    </span>;
+  }
   const length = Array.from(title).length;
   const size = Math.max(11, Math.min(width * .115, width * (length > 38 ? .055 : length > 20 ? .075 : length > 10 ? .095 : .115)));
   const script = /\p{Script=Latin}/u.test(title) && !/[^\p{Script=Latin}\p{M}\p{N}\p{P}\p{Z}]/u.test(title);
@@ -15,7 +25,7 @@ export function BookTitle({ title, cover, width }: { title: string; cover: Cover
 
 export function DiaryBook({ diary, imageWidth, imageHeight, onOpen, onAction }: {
   diary: ShelfDiary; imageWidth: number; imageHeight: number; onOpen: (rect: DOMRect) => void;
-  onAction: (action: 'rename' | 'cover', returnFocus: HTMLButtonElement | null) => void;
+  onAction: (action: 'rename' | 'cover' | 'personalise', returnFocus: HTMLButtonElement | null) => void;
 }) {
   const [menu, setMenu] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -38,7 +48,7 @@ export function DiaryBook({ diary, imageWidth, imageHeight, onOpen, onAction }: 
     <button type="button" className="book-face" onClick={open} aria-label={'Open diary ' + metadata.title}
       style={{ width: imageWidth, height: imageHeight, left: -imageWidth * BOOK_IMAGE.left }}>
       <img ref={imageRef} src={covers[metadata.cover]} alt="" draggable={false} />
-      <BookTitle title={metadata.title} cover={metadata.cover} width={imageWidth} />
+      <BookTitle title={metadata.title} cover={metadata.cover} width={imageWidth} settings={metadata.personalisation} />
     </button>
     <div className="book-menu" ref={menuRef}>
       <button ref={triggerRef} className="book-menu-trigger" type="button" aria-label={'Actions for ' + metadata.title}
@@ -47,6 +57,7 @@ export function DiaryBook({ diary, imageWidth, imageHeight, onOpen, onAction }: 
         <button type="button" onClick={() => { setMenu(false); open(); }}>Open diary</button>
         <button type="button" onClick={() => { setMenu(false); onAction('rename', triggerRef.current); }}>Rename diary</button>
         <button type="button" onClick={() => { setMenu(false); onAction('cover', triggerRef.current); }}>Change cover</button>
+        <button type="button" onClick={() => { setMenu(false); onAction('personalise', triggerRef.current); }}>Personalise</button>
       </div>}
     </div>
   </div>;

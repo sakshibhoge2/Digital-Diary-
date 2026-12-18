@@ -19,6 +19,10 @@
 .cover-title { position: absolute; left: 18%; top: 18%; width: 68%; height: 27%; display: flex; align-items: center; justify-content: center; text-align: center; overflow-wrap: anywhere; line-height: 1.06; color: #f0cb78; text-shadow: 0 1px 1px #4b250b, 0 -1px 1px #ffdf91, 0 2px 3px rgba(20, 8, 0, .55); font-family: 'Noto Serif Devanagari', 'Kohinoor Devanagari', Mangal, var(--font-display); font-weight: 600; pointer-events: none; }
 .cover-title--script { font-family: var(--font-script); font-weight: 400; }
 .cover-title--dark { color: #74501f; text-shadow: 0 1px 1px #fff1c5, 0 -1px 1px #5c3b16; }
+.custom-cover-lettering { position: absolute; left: 17%; width: 72%; transform: translateY(-50%); display: flex;
+  flex-direction: column; align-items: center; text-align: center; line-height: 1.12; pointer-events: none; overflow-wrap: anywhere; }
+.custom-cover-lettering span:first-child { font-family: "Great Vibes", "Noto Serif Devanagari", Georgia, serif; }
+.custom-cover-lettering span:not(:first-child) { font-family: Georgia, serif; }
 .book-menu { position: absolute; z-index: 2; top: 3%; right: 1%; }
 .book-menu-trigger { display: grid; place-items: center; width: 34px; height: 34px; border: 1px solid #ad824c; border-radius: 50%; background: #f5dfb9; color: #503016; cursor: pointer; opacity: 0; }
 .shelf-book:hover .book-menu-trigger, .shelf-book:focus-within .book-menu-trigger, .book-menu-trigger[aria-expanded=true] { opacity: 1; }

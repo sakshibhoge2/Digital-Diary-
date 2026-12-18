@@ -151,9 +151,9 @@ function BookmarkEditor({ bookmark, actions }: { bookmark: Bookmark; actions: Me
     <button type="button" onClick={() => actions.removeBookmark(bookmark.id)}>Remove</button>
   </div>;
 }
-function Details({ doc, actions, page, visible }: { doc: EntryDocument; actions: MemoryActions; page: number; visible: number }) {
+function Details({ doc, actions, page, visible, defaultRibbon }: { doc: EntryDocument; actions: MemoryActions; page: number; visible: number; defaultRibbon?: RibbonColor }) {
   const memory: MemoryMetadata = doc.memory || { version: 1 };
-  const [name, setName] = useState(''), [color, setColor] = useState<RibbonColor>('burgundy'), [slot, setSlot] = useState(0);
+  const [name, setName] = useState(''), [color, setColor] = useState<RibbonColor>(defaultRibbon ?? 'burgundy'), [slot, setSlot] = useState(0);
   return <>
     <h2>Memory details</h2>
     <h3>How did you feel?</h3>
@@ -190,8 +190,9 @@ function Details({ doc, actions, page, visible }: { doc: EntryDocument; actions:
     {(memory.bookmarks || []).map((b) => <BookmarkEditor key={b.id} bookmark={b} actions={actions} />)}
   </>;
 }
-export function MemoryPages({ nav, document, actions, spread, visible }: {
+export function MemoryPages({ nav, document, actions, spread, visible, defaultRibbon }: {
   nav: MemoryNavigation; document: EntryDocument; actions: MemoryActions; spread: number; visible: number;
+  defaultRibbon?: RibbonColor;
 }) {
   const [query, setQuery] = useState(''), [chosen, setChosen] = useState<string | null>(null);
   const [mobileDay, setMobileDay] = useState(false), [mobilePreview, setMobilePreview] = useState(false);
@@ -212,7 +213,7 @@ export function MemoryPages({ nav, document, actions, spread, visible }: {
   const bookmarks = entries.flatMap((e) => (e.document?.memory?.bookmarks || []).map((b) => ({ entry: e, bookmark: b })));
   function choose(id: string) { setChosen(id); setMobilePreview(true); }
   const details = nav.view === 'details';
-  const left = details ? <Details doc={document} actions={actions} page={spread} visible={visible} /> :
+  const left = details ? <Details doc={document} actions={actions} page={spread} visible={visible} defaultRibbon={defaultRibbon} /> :
     nav.view === 'calendar' ? <CalendarLeaf nav={nav} entries={entries} showDay={() => setMobileDay(true)} /> :
     <>
       <h2>{nav.view === 'index' ? 'Handwritten index' : viewLabels[nav.view]}</h2>

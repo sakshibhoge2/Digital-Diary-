@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Link, useBlocker, useNavigate } from 'react-router-dom';
-import { ArrowLeft, LockKeyhole, Plus } from 'lucide-react';
+import { ArrowLeft, LockKeyhole, Paintbrush, Plus, Volume2, VolumeX } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 import { useVault } from '../hooks/useVault';
 import { entryService } from '../services/entryService';
@@ -10,6 +10,12 @@ import { displayDate, hasWriting, localDate, newEntry, openEntry, type EntryDocu
 import type { MemoryJump, MemoryNavigation, MemoryView } from '../memories/navigation';
 import { drafts, type RecoveredDraft } from './drafts';
 import { WritingSurface } from './WritingSurface';
+import type { DiaryMetadata } from '../bookshelf/covers';
+import type { ShelfDiary } from '../context/DiaryLibraryContext';
+import { PersonalisationStudio } from '../personalisation/PersonalisationStudio';
+import { DiaryAudio } from '../personalisation/DiaryAudio';
+import { effects, volumeForEffect, type Personalisation } from '../personalisation/settings';
+import { DeskBackdrop } from '../personalisation/DeskBackdrop';
 import './writing.css';
 import '@fontsource/caveat/latin-400.css';
 import '@fontsource/cormorant-garamond/latin-400.css';
@@ -26,7 +32,44 @@ const newestFirst = (a: Item, b: Item) => (b.document?.date || '').localeCompare
 const labels: Record<SaveState, string> = { saved: 'Saved', dirty: 'Unsaved changes', saving: 'Saving…',
   offline: 'Offline', failed: 'Save failed — Retry', conflict: 'Version conflict' };
 
-export function WritingDesk({ diaryId, cover, coverTitle }: { diaryId: string; cover: CoverId; coverTitle: string }) {
+export function WritingDesk({ diary }: { diary: ShelfDiary }) {
+  const diaryId = diary.id;
+  const [preview, setPreview] = useState<DiaryMetadata | null>(null);
+  const [studioOpen, setStudioOpen] = useState(false);
+  const [ownershipVisible, setOwnershipVisible] = useState(!!diary.metadata?.personalisation?.ownership.enabled);
+  const ownershipEnabled = useRef(!!diary.metadata?.personalisation?.ownership.enabled);
+  const [audioActive, setAudioActive] = useState(false);
+  const audio = useRef(new DiaryAudio());
+  const mounted = useRef(true);
+  const metadata = preview ?? diary.metadata!;
+  const personalisation = metadata.personalisation;
+  const cover = metadata.cover, coverTitle = metadata.title;
+  const previewSettings = useCallback((value: DiaryMetadata | null) => setPreview(value), []);
+  const playSound = useCallback((name: typeof effects[number]) => {
+    const sound = diary.metadata?.personalisation?.sound;
+    if (!sound || !audioActive || sound.mutedEffects?.includes(name)) return;
+    const writing = name === 'Pencil writing' || name === 'Fountain pen writing';
+    if (writing ? !sound.writing : !sound.effects) return;
+    void audio.current.play(name, volumeForEffect(sound, name));
+  }, [diary.metadata?.personalisation, audioActive]);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; audio.current.dispose(); };
+  }, []);
+  useEffect(() => {
+    const enabled = !!diary.metadata?.personalisation?.ownership.enabled;
+    if (enabled !== ownershipEnabled.current) { ownershipEnabled.current = enabled; setOwnershipVisible(enabled); }
+  }, [diary.metadata?.personalisation?.ownership.enabled]);
+  useEffect(() => {
+    if (audioActive && diary.metadata?.personalisation) void audio.current.configure(diary.metadata.personalisation.sound);
+  }, [audioActive, diary.metadata?.personalisation]);
+  async function toggleAudio() {
+    if (audioActive) { audio.current.dispose(); setAudioActive(false); return; }
+    const sound = diary.metadata?.personalisation?.sound;
+    if (!sound) return;
+    await audio.current.activate(sound); setAudioActive(true);
+    if (sound.effects) void audio.current.play('Opening diary', volumeForEffect(sound, 'Opening diary'));
+  }
   const { user } = useAuth();
   const { key, lock } = useVault();
   const navigate = useNavigate();
@@ -122,7 +165,7 @@ export function WritingDesk({ diaryId, cover, coverTitle }: { diaryId: string; c
       else if (outstanding.length) {
         const draft = outstanding[0];
         setSelected({ id: draft.entry, revision: draft.revision, document: draft.document, draft });
-      } else setSelected({ id: crypto.randomUUID(), revision: 0, document: newEntry() });
+      } else setSelected({ id: crypto.randomUUID(), revision: 0, document: newEntry(undefined, diary.metadata?.personalisation) });
       setLoading(false);
     }
     void load();
@@ -176,7 +219,7 @@ export function WritingDesk({ diaryId, cover, coverTitle }: { diaryId: string; c
     if (id === selected?.id) go(); else void request(go);
   }
   function newMemory(date: string) {
-    void request(() => { setSelected({ id: crypto.randomUUID(), revision: 0, document: newEntry(date) });
+    void request(() => { setSelected({ id: crypto.randomUUID(), revision: 0, document: newEntry(date, diary.metadata?.personalisation) });
       setJump(null); setView('writing'); });
   }
   function recover(draft: RecoveredDraft) {
@@ -216,9 +259,20 @@ export function WritingDesk({ diaryId, cover, coverTitle }: { diaryId: string; c
     saver.current?.dispose();
     lock(); navigate('/vault/unlock', { replace: true, state: { returnTo: '/diary/' + diaryId } });
   }
-  return <main className="writing-desk" ref={desk}>
+  return <main className={'writing-desk' + (studioOpen ? ' writing-desk--studio' : '')} ref={desk}>
+    <DeskBackdrop environment={personalisation?.environment ?? 'Original sunlit walnut desk'} />
     <header className="writing-header">
-      <Link to="/bookshelf"><ArrowLeft size={17} /> Bookshelf</Link>
+      <Link to="/bookshelf" onClick={(event) => {
+        const sound = diary.metadata?.personalisation?.sound;
+        if (!sound?.effects || sound.mutedEffects?.includes('Closing diary') ||
+          event.ctrlKey || event.metaKey || event.shiftKey) return;
+        event.preventDefault();
+        void (async () => {
+          if (!audioActive) await audio.current.activate({ ...sound, ambient: false });
+          await audio.current.play('Closing diary', volumeForEffect(sound, 'Closing diary'));
+          if (mounted.current) navigate('/bookshelf');
+        })();
+      }}><ArrowLeft size={17} /> Bookshelf</Link>
       <div className="writing-diary-name">{coverTitle}</div>
       <div className="writing-header-actions">
         <button type="button" onClick={() => newMemory(localDate())}><Plus size={17} /> New entry</button>
@@ -232,6 +286,10 @@ export function WritingDesk({ diaryId, cover, coverTitle }: { diaryId: string; c
           </select>
         </label>
         <button type="button" onClick={lockNow}><LockKeyhole size={17} /> Lock diary</button>
+        <button type="button" aria-label="Personalise diary" onClick={() => setStudioOpen(true)}><Paintbrush size={17} /> <span>Personalise</span></button>
+        {personalisation && (personalisation.sound.effects || personalisation.sound.writing || personalisation.sound.ambient) &&
+          <button type="button" aria-label={audioActive ? 'Mute diary audio' : 'Activate diary audio'} onClick={() => void toggleAudio()}>
+            {audioActive ? <Volume2 size={17} /> : <VolumeX size={17} />}</button>}
       </div>
     </header>
     {warning && <div className="writing-warning" role="status">{warning}
@@ -250,7 +308,8 @@ export function WritingDesk({ diaryId, cover, coverTitle }: { diaryId: string; c
     {loading ? <p className="writing-loading" role="status">Opening your writing pages…</p>
       : selected && key && user && <EntryEditor key={selected.id + ':' + (selected.draft?.draft || '')}
         selection={selected} vaultKey={key} account={user.id} diary={diaryId} cover={cover} coverTitle={coverTitle}
-        registerSaver={registerSaver} onSaved={onSaved}
+        registerSaver={registerSaver} onSaved={onSaved} personalisation={personalisation} playSound={playSound}
+        ownershipVisible={ownershipVisible} setOwnershipVisible={setOwnershipVisible}
         navigation={{ view, date: memoryDate, entries: items, currentId: selected.id, jump, vaultKey: key,
           account: user.id, diary: diaryId, onView: setView, onDate: setMemoryDate, onOpen: openMemory, onNew: newMemory }}
         onRecovered={() => setRecovered((old) => old.filter((d) => d.draft !== selected.draft?.draft))} />}
@@ -264,14 +323,17 @@ export function WritingDesk({ diaryId, cover, coverTitle }: { diaryId: string; c
         </>}
       </div>
     </div>}
+    {studioOpen && <PersonalisationStudio diary={diary} onPreview={previewSettings} onClose={() => setStudioOpen(false)} />}
   </main>;
 }
 
-function EntryEditor({ selection, vaultKey, account, diary, cover, coverTitle, registerSaver, onSaved, onRecovered, navigation }: {
+function EntryEditor({ selection, vaultKey, account, diary, cover, coverTitle, registerSaver, onSaved, onRecovered, navigation, personalisation, playSound, ownershipVisible, setOwnershipVisible }: {
   selection: Selection; vaultKey: CryptoKey; account: string; diary: string; cover: CoverId; coverTitle: string;
   registerSaver: (s: EntrySaver | null) => void; onSaved: (id: string, d: EntryDocument, revision: number) => void;
   onRecovered: () => void;
   navigation: MemoryNavigation;
+  personalisation?: Personalisation; playSound: (name: typeof effects[number]) => void;
+  ownershipVisible: boolean; setOwnershipVisible: (v: boolean) => void;
 }) {
   const initial = useRef(selection);
   const savedRef = useRef(onSaved); savedRef.current = onSaved;
@@ -286,10 +348,13 @@ function EntryEditor({ selection, vaultKey, account, diary, cover, coverTitle, r
     return () => { registerSaver(null); s.dispose(); };
   }, [vaultKey, account, diary, registerSaver]);
   return saver && <ActiveEditor saver={saver} initial={initial.current.document} cover={cover} coverTitle={coverTitle}
-    existing={initial.current.revision > 0 || !!initial.current.draft} navigation={navigation} />;
+    existing={initial.current.revision > 0 || !!initial.current.draft} navigation={navigation}
+    personalisation={personalisation} playSound={playSound} ownershipVisible={ownershipVisible} setOwnershipVisible={setOwnershipVisible} />;
 }
-function ActiveEditor({ saver, initial, cover, coverTitle, existing, navigation }: {
+function ActiveEditor({ saver, initial, cover, coverTitle, existing, navigation, personalisation, playSound, ownershipVisible, setOwnershipVisible }: {
   saver: EntrySaver; initial: EntryDocument; cover: CoverId; coverTitle: string; existing: boolean; navigation: MemoryNavigation;
+  personalisation?: Personalisation; playSound: (name: typeof effects[number]) => void;
+  ownershipVisible: boolean; setOwnershipVisible: (v: boolean) => void;
 }) {
   const state = useSyncExternalStore(saver.subscribe, saver.snapshot);
   const localOK = useSyncExternalStore(saver.subscribe, saver.draftSnapshot);
@@ -339,7 +404,8 @@ function ActiveEditor({ saver, initial, cover, coverTitle, existing, navigation 
       {resolutionError && <span>Unable to load the server version.</span>}
     </div>}
     <WritingSurface key={generation} initial={document} cover={cover} coverTitle={coverTitle} onEditor={onEditor} photoStore={saver.photos}
-      navigation={navigation}
+      navigation={navigation} personalisation={personalisation} playSound={playSound}
+      ownershipVisible={ownershipVisible} setOwnershipVisible={setOwnershipVisible}
       disabled={resolving} onChange={(doc) => {
         if (hasWriting(doc)) written.current = true;
         if (written.current) saver.change(doc);

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Pencil, Redo2, Trash2, Type, Undo2, ChevronDown, Images, PanelsTopLeft, CalendarDays, BookMarked } from 'lucide-react';
+import { Pencil, Redo2, Trash2, Type, Undo2, ChevronDown, Images, PanelsTopLeft, CalendarDays, BookMarked, BookOpen } from 'lucide-react';
 import { renderStroke } from './StrokeRenderer';
 import { inkPalette, markerPalette, type ActiveTool, type Brush } from './drawing.types';
 
@@ -37,9 +37,10 @@ function Preview({ brush }: { brush: Brush }) {
   return <canvas ref={canvas} width={240} height={44} className="brush-preview" aria-label="Brush preview" />;
 }
 export type WritingMode = 'type' | 'draw' | 'photo' | 'decorate';
-export function DrawingToolbar({ mode, setMode, openStationery, stationeryOpen, openCalendar, openDetails, openMemories, brush, setBrush, canUndo, canRedo, undo, redo, pages, clearPage, disabled }: {
+export function DrawingToolbar({ mode, setMode, openStationery, stationeryOpen, openCalendar, openDetails, openMemories, openOwnership, brush, setBrush, canUndo, canRedo, undo, redo, pages, clearPage, disabled }: {
   mode: WritingMode; setMode: (mode: WritingMode) => void; openStationery: () => void; stationeryOpen: boolean; brush: Brush; setBrush: (b: Brush) => void;
   openCalendar: () => void; openDetails: () => void; openMemories: () => void;
+  openOwnership?: () => void;
   canUndo: boolean; canRedo: boolean; undo: () => void; redo: () => void; pages: number[];
   clearPage: (page: number) => void; disabled: boolean;
 }) {
@@ -71,6 +72,7 @@ export function DrawingToolbar({ mode, setMode, openStationery, stationeryOpen, 
       <button type="button" disabled={disabled} onClick={openCalendar}><CalendarDays size={17} /> Calendar</button>
       <button type="button" disabled={disabled} onClick={openDetails}><BookMarked size={17} /> Memory details</button>
       <button type="button" disabled={disabled} onClick={openMemories}>Memories &amp; index</button>
+      {openOwnership && <button type="button" disabled={disabled} onClick={openOwnership}><BookOpen size={17} /> Ownership page</button>}
     </div>
     {mode === 'draw' && <>
       <div className="drawing-tools">

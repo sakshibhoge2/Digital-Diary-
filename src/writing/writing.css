@@ -1,6 +1,6 @@
 .writing-desk {
-  position: fixed; inset: 0; display: flex; flex-direction: column; overflow: hidden;
-  color: #442b1b; background: #745039 url('../assets/images/desk-background.png') center / cover;
+  position: fixed; inset: 0; display: flex; flex-direction: column; overflow: hidden; isolation: isolate;
+  color: #442b1b; background: #745039;
   font-family: "Cormorant Garamond", Georgia, serif;
 }
 .writing-header { position: relative; display: flex; align-items: center; gap: 14px; min-height: 52px;
@@ -51,6 +51,22 @@
   #9c79473b calc(var(--writing-line) - 1px), #9c79473b var(--writing-line)); }
 .paper-dotted::after { background-image: radial-gradient(circle at 1px calc(var(--writing-line) - 1px), #99754b66 1px, transparent 1.4px);
   background-size: 12px var(--writing-line); }
+.personal-paper::before { content: ""; position: absolute; inset: 0; background: var(--paper-tint);
+  mix-blend-mode: multiply; opacity: .38; }
+.personal-paper--dark::before { mix-blend-mode: normal; opacity: .94; }
+.personal-paper::after { left: var(--paper-margin); right: var(--paper-margin);
+  --line-ink: color-mix(in srgb, var(--paper-line) var(--paper-opacity), transparent); }
+.personal-paper.paper-ruled::after, .personal-paper.paper-wide-ruled::after, .personal-paper.paper-college-ruled::after {
+  background: repeating-linear-gradient(to bottom, transparent 0, transparent calc(var(--personal-line-spacing) - 1px),
+    var(--line-ink) calc(var(--personal-line-spacing) - 1px), var(--line-ink) var(--personal-line-spacing)); }
+.personal-paper.paper-dotted::after { background-image: radial-gradient(circle at 1px 1px, var(--line-ink) 1px, transparent 1.5px);
+  background-size: 12px var(--personal-line-spacing); }
+.personal-paper.paper-square-grid::after { background-image: linear-gradient(var(--line-ink) 1px, transparent 1px),
+  linear-gradient(90deg, var(--line-ink) 1px, transparent 1px); background-size: var(--personal-line-spacing) var(--personal-line-spacing); }
+.personal-paper::after { box-shadow: inset var(--personal-margin-line, 0px) 0 #a65b5366; }
+.ownership-continue { position: absolute; bottom: 4%; left: 50%; transform: translateX(-50%); border: 1px solid #9b743d;
+  border-radius: 4px; padding: 5px 10px; background: #f4e3c2; color: #51321e; cursor: pointer; white-space: nowrap; }
+.ribbon-charm::after { content: "◆"; display: block; color: #f7d486; text-shadow: 0 1px 2px #604321; font-size: 11px; }
 .writing-stage--fallback .writing-paper { background: #f1dfc1 url('../assets/images/diary-paper.png') center / cover;
   border: 5px solid #654028; border-radius: 8px; }
 .writing-stage--fallback .writing-leaf + .writing-leaf { border-left: 1px solid #a27b53; }
@@ -67,9 +83,10 @@
 .writing-flow > div, .writing-flow .tiptap { height: 100%; }
 .writing-flow .tiptap { width: var(--column-width); column-width: var(--column-width); column-count: 1;
   column-gap: var(--column-gap); column-fill: auto; overflow: visible; outline: none !important;
-  color: #182b52; font-family: "Caveat", "Noto Serif Devanagari", Georgia, serif; font-size: 24px;
+  color: var(--writing-ink, #182b52); font-family: var(--writing-font, "Caveat", "Noto Serif Devanagari", Georgia, serif);
+  font-size: var(--writing-size, 24px); letter-spacing: var(--writing-letter-spacing, normal); text-align: var(--writing-align, left);
   line-height: var(--writing-line); overflow-wrap: anywhere; white-space: pre-wrap; }
-.writing-flow .tiptap p { margin: 0; padding: 0; line-height: var(--writing-line); orphans: 1; widows: 1; }
+.writing-flow .tiptap p { margin: 0 0 var(--paragraph-spacing, 0px); padding: 0; line-height: var(--writing-line); orphans: 1; widows: 1; }
 .writing-flow .tiptap span[style*="Caveat"] { font-family: Caveat, "Noto Serif Devanagari", Georgia, serif !important; }
 .writing-flow .tiptap span[style*="Dancing Script"] { font-family: "Dancing Script", "Noto Serif Devanagari", Georgia, serif !important; }
 .writing-flow .tiptap span[style*="Kalam"] { font-family: Kalam, "Noto Serif Devanagari", Georgia, serif !important; }
