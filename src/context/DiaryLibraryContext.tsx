@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { useAuth } from '../hooks/useAuth';
 import { useVault } from '../hooks/useVault';
 import { diaryService, type EncryptedDiary } from '../services/diaryService';
+import { ApiError } from '../services/api';
 import { decryptMetadata, encryptMetadata } from '../bookshelf/diaryCrypto';
 import type { DiaryMetadata } from '../bookshelf/covers';
 
@@ -12,6 +13,21 @@ type Library = {
   update: (diary: ShelfDiary, metadata: DiaryMetadata) => Promise<void>;
 };
 const LibraryContext = createContext<Library | null>(null);
+
+function shelfErrorMessage(error: unknown): string {
+  if (error instanceof ApiError) {
+    switch (error.code) {
+      case 'DATABASE_UNAVAILABLE': return 'The database is temporarily unavailable. Please try again.';
+      case 'DATABASE_INDEX_MISSING': return 'The bookshelf service needs maintenance. Please try again later.';
+      case 'SERVICE_UNAVAILABLE': return 'The bookshelf service is temporarily unavailable. Please try again.';
+      case 'NETWORK_ERROR': return 'Unable to reach the server. Check your connection and try again.';
+      case 'UNAUTHENTICATED': return 'Your session has expired. Please sign in again.';
+      case 'INVALID_RESPONSE': return 'The server returned an invalid bookshelf response. Please try again.';
+      default: return 'The bookshelf request was rejected. Please try again.';
+    }
+  }
+  return 'Unable to load your bookshelf. Please try again.';
+}
 export function useDiaryLibrary() {
   const value = useContext(LibraryContext);
   if (!value) throw new Error('Diary library must be unlocked.');
@@ -38,7 +54,11 @@ export function DiaryLibraryProvider({ children }: { children: ReactNode }) {
     lifetime.current = controller;
     setDiaries([]); setLoading(true); setError('');
     async function load() {
-      if (!key || !accountId) return;
+      if (!key || !accountId) {
+        setError(!accountId ? 'Please sign in to view your bookshelf.' : 'Unlock your vault to view your bookshelf.');
+        setLoading(false);
+        return;
+      }
       try {
         const all: ShelfDiary[] = [];
         const cursors = new Set<string>();
@@ -53,8 +73,8 @@ export function DiaryLibraryProvider({ children }: { children: ReactNode }) {
           if (cursor) cursors.add(cursor);
         } while (cursor);
         if (!controller.signal.aborted) setDiaries(all);
-      } catch {
-        if (!controller.signal.aborted) setError('Unable to load your bookshelf. Please try again.');
+      } catch (error) {
+        if (!controller.signal.aborted) setError(shelfErrorMessage(error));
       } finally { if (!controller.signal.aborted) setLoading(false); }
     }
     void load();

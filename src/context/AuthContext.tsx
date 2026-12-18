@@ -8,6 +8,8 @@ export type SessionVerification = 'valid' | 'invalid' | 'unavailable';
 type AuthContextValue = {
   user: AuthUser | null;
   loading: boolean;
+  sessionUnavailable: boolean;
+  retrySession: () => void;
   loggingOut: boolean;
   sessionExpiresAt: number | null;
   login: (data: LoginData) => Promise<void>;
@@ -23,11 +25,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const location = useLocation();
   const [user, setUser] = useState<AuthUser | null>(null);
   const [loading, setLoading] = useState(true);
+  const [sessionUnavailable, setSessionUnavailable] = useState(false);
+  const [restoreAttempt, setRestoreAttempt] = useState(0);
+  const retrySession = useCallback(() => { setLoading(true); setRestoreAttempt((n) => n + 1); }, []);
   const [loggingOut, setLoggingOut] = useState(false);
   const [sessionExpiresAt, setSessionExpiresAt] = useState<number | null>(null);
 
   useEffect(() => {
-    const expired = () => { setUser(null); setSessionExpiresAt(null); };
+    const expired = () => { setUser(null); setSessionExpiresAt(null); setSessionUnavailable(false); };
     window.addEventListener('dear-diary-session-expired', expired);
     return () => window.removeEventListener('dear-diary-session-expired', expired);
   }, []);
@@ -40,21 +45,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const controller = new AbortController();
     authService.me(controller.signal)
       .then(({ user: restored, sessionExpiresAt: expiry }) => {
-        if (!controller.signal.aborted) { setUser(restored); setSessionExpiresAt(expiry); }
+        if (!controller.signal.aborted) { setUser(restored); setSessionExpiresAt(expiry); setSessionUnavailable(false); }
       })
-      .catch(() => { if (!controller.signal.aborted) setUser(null); })
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) return;
+        setUser(null);
+        setSessionUnavailable(!(error instanceof ApiError && error.code === 'UNAUTHENTICATED'));
+      })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
-  }, []);
+  }, [restoreAttempt]);
 
   const login = useCallback(async (data: LoginData) => {
     const result = await authService.login(data);
     setSessionExpiresAt(null);
+    setSessionUnavailable(false);
     setUser(result.user);
   }, []);
   const register = useCallback(async (data: RegisterData) => {
     const result = await authService.register(data);
     setSessionExpiresAt(null);
+    setSessionUnavailable(false);
     setUser(result.user);
   }, []);
   const verifySession = useCallback(async (signal: AbortSignal, expectedId?: string): Promise<SessionVerification> => {
@@ -62,6 +73,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const result = await authService.me(signal);
       if (signal.aborted) return 'unavailable';
       setUser(result.user);
+      setSessionUnavailable(false);
       setSessionExpiresAt(result.sessionExpiresAt);
       return !expectedId || result.user.id === expectedId ? 'valid' : 'invalid';
     } catch (error) {
@@ -84,6 +96,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(null);
     setSessionExpiresAt(null);
   }, [navigate]);
-  const value = useMemo(() => ({ user, loading, loggingOut, sessionExpiresAt, login, register, logout, verifySession }), [user, loading, loggingOut, sessionExpiresAt, login, register, logout, verifySession]);
+  const value = useMemo(() => ({ user, loading, sessionUnavailable, retrySession, loggingOut, sessionExpiresAt, login, register, logout, verifySession }), [user, loading, sessionUnavailable, retrySession, loggingOut, sessionExpiresAt, login, register, logout, verifySession]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

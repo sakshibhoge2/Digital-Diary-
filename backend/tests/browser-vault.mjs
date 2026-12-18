@@ -86,6 +86,7 @@ try {
   await context.addCookies([{ name, value: value.join('='), domain: '127.0.0.1', path: '/', httpOnly: true, sameSite: 'Lax' }]);
   const bodies = [], urls = [];
   let unexpected = false;
+  let shelfReads = 0;
   await context.route('**/*', async (route) => {
     const url = new URL(route.request().url());
     urls.push(url.href);
@@ -97,6 +98,12 @@ try {
     if (url.origin !== origin && url.origin !== apiOrigin) {
       unexpected = true;
       await route.abort();
+      return;
+    }
+    // Exhaust the bounded retries before allowing a manual retry to succeed.
+    if (url.pathname === '/api/diaries' && route.request().method() === 'GET' && ++shelfReads <= 3) {
+      await route.fulfill({ status: 503, contentType: 'application/json',
+        body: JSON.stringify({ error: { code: 'DATABASE_UNAVAILABLE' } }) });
       return;
     }
     const body = route.request().postData();
@@ -132,7 +139,11 @@ try {
   await page.getByLabel('I have saved the recovery key somewhere safe.').check();
   await page.getByRole('button', { name: 'Confirm and continue' }).click();
   await page.waitForURL('**/bookshelf');
+  await page.getByText('The database is temporarily unavailable. Please try again.').waitFor();
+  if (shelfReads !== 3 || await page.getByRole('button', { name: 'New diary' }).count()) throw new Error();
+  await page.getByRole('button', { name: 'Try again' }).click();
   await page.getByRole('button', { name: 'New diary' }).waitFor();
+  if (shelfReads < 4) throw new Error('The shelf did not retry the transient failure.');
   if (await page.locator('.book-face').count()) throw new Error();
 
   if (!writingOnly) {

@@ -22,14 +22,20 @@ export default async function handler(req, res) {
     req.url = url.pathname + (url.searchParams.size ? '?' + url.searchParams.toString() : '');
   }
   try {
+    // Vercel's Node helper captures the incoming URL in an own query getter.
+    // Let Express parse the restored URL instead of validating the stale ddPath.
+    if (!Reflect.deleteProperty(req, 'query')) throw new Error('Unable to restore request query');
     const { getServerlessApp } = await import('../backend/dist/serverless.js');
-    const app = await getServerlessApp();
+    const app = await getServerlessApp(res);
     return app(req, res);
-  } catch {
+  } catch (error) {
+    if (res.destroyed || res.writableEnded) return;
     // Never return connection strings or other initialization details.
     res.statusCode = 503;
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
     res.setHeader('Cache-Control', 'no-store');
-    res.end(JSON.stringify({ error: { code: 'SERVICE_UNAVAILABLE', message: 'The service is temporarily unavailable.' } }));
+    const code = ['DATABASE_UNAVAILABLE', 'DATABASE_INDEX_MISSING'].includes(error?.code)
+      ? error.code : 'SERVICE_UNAVAILABLE';
+    res.end(JSON.stringify({ error: { code, message: 'The service is temporarily unavailable.' } }));
   }
 }

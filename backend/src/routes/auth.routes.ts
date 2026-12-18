@@ -20,7 +20,7 @@ const attempts = rateLimit({
 export function requireAuthDatabase(_req: Request, res: Response, next: NextFunction): void {
   res.setHeader("Cache-Control", "no-store");
   if (mongoose.connection.readyState !== 1) {
-    res.status(503).json({ error: { code: "SERVICE_UNAVAILABLE", message: "The service is temporarily unavailable." } });
+    res.status(503).json({ error: { code: "DATABASE_UNAVAILABLE", message: "The service is temporarily unavailable." } });
     return;
   }
   next();

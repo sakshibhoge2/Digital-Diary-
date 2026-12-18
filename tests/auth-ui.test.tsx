@@ -50,7 +50,7 @@ function TestApp({ initial = '/login' }: { initial?: string }) {
 
 beforeEach(() => {
   vi.resetAllMocks();
-  service.me.mockRejectedValue(new Error('Unauthenticated'));
+  service.me.mockRejectedValue(new ApiError('UNAUTHENTICATED', 'Please sign in.'));
 });
 afterEach(cleanup);
 
@@ -142,6 +142,15 @@ describe('authentication interface', () => {
     const { container, getByText } = render(<TestApp initial="/bookshelf" />);
     await waitForInterface(() => expect(Boolean(container.querySelector('.auth-restoring button'))).toBe(true));
     expect(Boolean(container.querySelector('.bookshelf-paper'))).toBe(false);
+    fireEvent.click(getByText('Retry'));
+    await waitForInterface(() => expect(Boolean(container.querySelector('.bookshelf-paper'))).toBe(true));
+  });
+
+  it('allows retrying a failed initial session restoration without redirecting to login', async () => {
+    service.me.mockRejectedValueOnce(new ApiError('NETWORK_ERROR', 'Offline')).mockResolvedValue({ user });
+    const { container, getByText } = render(<TestApp initial="/bookshelf" />);
+    await waitForInterface(() => expect(Boolean(container.querySelector('.auth-restoring button'))).toBe(true));
+    expect(Boolean(container.querySelector('.auth-form'))).toBe(false);
     fireEvent.click(getByText('Retry'));
     await waitForInterface(() => expect(Boolean(container.querySelector('.bookshelf-paper'))).toBe(true));
   });

@@ -4,6 +4,7 @@ import { rateLimit } from "express-rate-limit";
 import session from "express-session";
 import helmet from "helmet";
 import { MongoError } from "mongodb";
+import mongoose from "mongoose";
 import { env } from "./config/env.js";
 import { rateLimitStorage } from "./config/rate-limit-store.js";
 import { enforceSessionLifetime, sessionMiddleware } from "./config/session.js";
@@ -73,8 +74,8 @@ export function createApp(sessionStore?: session.Store) {
       res.status(413).json({ error: "Request too large" });
       return;
     }
-    if (error instanceof MongoError) {
-      res.status(503).json({ error: { code: "SERVICE_UNAVAILABLE", message: "The service is temporarily unavailable." } });
+    if (error instanceof MongoError || error instanceof mongoose.mongo.MongoError) {
+      res.status(503).json({ error: { code: "DATABASE_UNAVAILABLE", message: "The service is temporarily unavailable." } });
       return;
     }
     res.status(500).json({ error: "Internal server error" });

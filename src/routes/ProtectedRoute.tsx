@@ -3,7 +3,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { useAuth } from '../hooks/useAuth';
 
 export function ProtectedRoute({ children }: { children: ReactNode }) {
-  const { user, loading, loggingOut, verifySession } = useAuth();
+  const { user, loading, loggingOut, verifySession, sessionUnavailable, retrySession } = useAuth();
   const [verifiedId, setVerifiedId] = useState<string | null>(null);
   const [unavailable, setUnavailable] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -24,6 +24,9 @@ export function ProtectedRoute({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('online', retry);
   }, []);
   if (loggingOut) return null;
+  if (!loading && !user && sessionUnavailable) return <div className="auth-restoring" role="status">
+    Unable to verify your session. <button onClick={retrySession}>Retry</button>
+  </div>;
   if (user && verifiedId !== user.id && unavailable) return <div className="auth-restoring" role="status">
     Unable to verify your session. <button onClick={() => setAttempt((n) => n + 1)}>Retry</button>
   </div>;
