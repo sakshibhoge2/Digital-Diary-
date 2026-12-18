@@ -1,13 +1,24 @@
 import { Canvas, useFrame, useLoader, useThree } from '@react-three/fiber';
 import { gsap } from 'gsap';
-import { Suspense, useEffect, useMemo, useRef } from 'react';
+import { Suspense, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { diaryAssets } from '../assets/images/diaryAssets';
 import { WebGLErrorBoundary } from '../components/common/WebGLErrorBoundary';
 import { createPageGeometry, deformPage, type PageTurnDirection } from '../components/three/diary/TurningPage';
 import { DIARY } from '../components/three/diary/dimensions';
 
-export type WritingTurnData = { id: number; direction: PageTurnDirection; front: HTMLCanvasElement; back: HTMLCanvasElement };
+export type WritingTurnData = { id: number; direction: PageTurnDirection; front: HTMLCanvasElement; back: HTMLCanvasElement;
+  stationary?: { snapshot: HTMLCanvasElement; slot: number } };
+export function StationaryPage({ turn, visible }: { turn: WritingTurnData | null; visible: number }) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  useLayoutEffect(() => {
+    const target = canvas.current, source = turn?.stationary?.snapshot;
+    if (target && source) target.getContext('2d')?.drawImage(source, 0, 0);
+  }, [turn]);
+  if (!turn?.stationary || visible !== 2) return null;
+  return <canvas ref={canvas} className="writing-stationary" width={750} height={1000} aria-hidden="true"
+    style={{ left: (turn.stationary.slot * 100 / visible) + '%', width: (100 / visible) + '%' }} />;
+}
 function Sheet({ turn, mobile, height, done }: { turn: WritingTurnData; mobile: boolean; height: number; done: () => void }) {
   const paper = useLoader(THREE.TextureLoader, diaryAssets.paper);
   const { camera, size, invalidate } = useThree();

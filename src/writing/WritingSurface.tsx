@@ -9,16 +9,31 @@ import { displayDate, type EntryDocument } from './entry';
 import { safeClipboard, writingExtensions } from './editorExtensions';
 import { WritingToolbar } from './WritingToolbar';
 import { snapshotPage } from './pageSnapshot';
-import { WritingTurn, type WritingTurnData } from './WritingTurn';
+import { StationaryPage, WritingTurn, type WritingTurnData } from './WritingTurn';
 import type { PageTurnDirection } from '../components/three/diary/TurningPage';
 import { Mapping } from '@tiptap/pm/transform';
 import { DrawingLayer } from '../drawing/DrawingLayer';
-import { DrawingToolbar } from '../drawing/DrawingToolbar';
+import { DrawingToolbar, type WritingMode } from '../drawing/DrawingToolbar';
 import { DrawingHistory, mapStrokes } from '../drawing/DrawingHistory';
-import { makeAnchor, materializePage, projectDrawings } from '../drawing/anchors';
+import { caret, makeAnchor, materializePage, projectDrawings } from '../drawing/anchors';
 import { eraseDrawings } from '../drawing/eraser';
 import { clearStrokeCache, sameProjection } from '../drawing/StrokeRenderer';
 import { defaultBrush, type Brush, type DrawingPoint, type DrawingStroke, type PageAnchor, type ProjectedStroke } from '../drawing/drawing.types';
+import { PhotoLayer, type ProjectedPhoto } from '../photos/PhotoLayer';
+import { fitPhoto, type Geometry } from '../photos/geometry';
+import { PhotoToolbar } from '../photos/PhotoToolbar';
+import { projectPhotos } from '../photos/photoLayout';
+import type { Photo } from '../photos/photo.types';
+import type { PhotoStore } from '../photos/PhotoStore';
+import { assetFor, preloadStationery } from '../studio/catalog';
+import { StationeryDrawer, DECORATION_DRAG_TYPE } from '../studio/StationeryDrawer';
+import { DecorationToolbar } from '../studio/DecorationToolbar';
+import { mapAnchored, nextOrder, projectDecorations, reorderScrapbook, ScrapbookHistory, type Scrapbook } from '../studio/scrapbook';
+import type { Decoration, ProjectedDecoration } from '../studio/decoration.types';
+import { MemoryNavigationBar, MemoryPages } from '../memories/MemoryPages';
+import type { MemoryNavigation } from '../memories/navigation';
+import type { Bookmark, MemoryMetadata, RibbonColor } from '../memories/memory.types';
+import { localDate } from './entry';
 
 const DiaryScene = lazy(() => import('../components/three/DiaryScene').then((m) => ({ default: m.DiaryScene })));
 const noop = () => {};
@@ -31,9 +46,11 @@ const LOGICAL_GAP = LOGICAL_MARGIN * 2;
 const NO_STROKES: ProjectedStroke[] = [];
 type Props = {
   initial: EntryDocument; cover: import('../bookshelf/covers').CoverId; coverTitle: string;
+  photoStore: PhotoStore;
+  navigation: MemoryNavigation;
   onChange: (document: EntryDocument) => void; onEditor?: (editor: Editor | null) => void; disabled?: boolean;
 };
-export function WritingSurface({ initial, cover, coverTitle, onChange, onEditor, disabled = false }: Props) {
+export function WritingSurface({ initial, cover, coverTitle, photoStore, navigation, onChange, onEditor, disabled = false }: Props) {
   const reduced = useReducedMotion();
   const documentRef = useRef(initial);
   const [documentState, setDocumentState] = useState(initial);
@@ -49,14 +66,31 @@ export function WritingSurface({ initial, cover, coverTitle, onChange, onEditor,
   const spreadRef = useRef(0);
   const [textPages, setTextPages] = useState(1);
   const [extraPages, setExtraPages] = useState(1);
-  const [mode, setMode] = useState<'type' | 'draw'>('type');
+  const [mode, setMode] = useState<WritingMode>('type');
   const [brush, setBrush] = useState<Brush>(defaultBrush);
   const history = useRef(new DrawingHistory());
+  const photoHistory = useRef(new ScrapbookHistory());
+  const [photoViews, setPhotoViews] = useState<ProjectedPhoto[]>([]);
+  const [decorationViews, setDecorationViews] = useState<ProjectedDecoration[]>([]);
+  const [selectedDecoration, setSelectedDecoration] = useState<string | null>(null);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [pendingAsset, setPendingAsset] = useState<string | null>(null);
+  useEffect(() => { preloadStationery(); }, []);
+  useEffect(() => { if (mode !== 'decorate' || disabled) { setDrawerOpen(false); setPendingAsset(null); } }, [mode, disabled]);
+  const [selectedPhoto, setSelectedPhoto] = useState<string | null>(null);
+  const [photoMessage, setPhotoMessage] = useState('');
+  const [processing, setProcessing] = useState(false);
+  const processingRef = useRef(false);
+  const activePage = useRef(0);
+  useEffect(() => { if (mode !== 'photo') setPhotoMessage(''); }, [mode]);
   const [, refreshHistory] = useState(0);
   const [projected, setProjected] = useState<ProjectedStroke[]>([]);
   const turning = useRef(false);
   const [turn, setTurn] = useState<WritingTurnData | null>(null);
-  const pendingTurn = useRef<{ direction: PageTurnDirection; front: HTMLCanvasElement } | null>(null);
+  const [renderedView, setRenderedView] = useState(navigation.view);
+  const handledJump = useRef<number | null>(null);
+  const pendingTurn = useRef<{ direction: PageTurnDirection; front: HTMLCanvasElement;
+    stationary?: { snapshot: HTMLCanvasElement; slot: number } } | null>(null);
   const turnId = useRef(0);
   const frame = useRef(0);
   const navigating = useRef(false);
@@ -77,7 +111,6 @@ export function WritingSurface({ initial, cover, coverTitle, onChange, onEditor,
   const bodyHeight = Math.max(1, bounds.height * .74);
   const paperScale = Math.max(.001, pageWidth / LOGICAL_PAGE_WIDTH);
   const paperLayout = useMemo(() => ({ step, margin, pageWidth, height: bounds.height }), [step, margin, pageWidth, bounds.height]);
-  const pages = Math.max(textPages, extraPages, ...projected.map((p) => p.page + 1));
   const previousPages = useRef(new Map<number, ProjectedStroke[]>());
   const strokesByPage = useMemo(() => {
     const result = new Map<number, ProjectedStroke[]>();
@@ -116,6 +149,22 @@ export function WritingSurface({ initial, cover, coverTitle, onChange, onEditor,
         if (strokes !== drawings.strokes) documentRef.current = { ...documentRef.current, drawings: { version: 1, strokes } };
       }
       history.current.map(mapping);
+      const photos = documentRef.current.photos;
+      if (photos) {
+        const items = mapAnchored(photos.items, mapping);
+        if (items !== photos.items) documentRef.current = { ...documentRef.current, photos: { version: 1, items } };
+      }
+      const decorations = documentRef.current.decorations;
+      if (decorations) {
+        const items = mapAnchored(decorations.items, mapping);
+        if (items !== decorations.items) documentRef.current = { ...documentRef.current, decorations: { version: 1, items } };
+      }
+      const memory = documentRef.current.memory;
+      if (memory?.bookmarks?.length) {
+        const bookmarks = mapAnchored(memory.bookmarks, mapping);
+        if (bookmarks !== memory.bookmarks) documentRef.current = { ...documentRef.current, memory: { ...memory, bookmarks } };
+      }
+      photoHistory.current.map(mapping);
     },
     onUpdate: ({ editor: e }) => {
       const next = { ...documentRef.current, content: e.getJSON() };
@@ -127,9 +176,34 @@ export function WritingSurface({ initial, cover, coverTitle, onChange, onEditor,
     onSelectionUpdate: () => scheduleMeasure(),
   });
   editorRef.current = editor;
+  function bookmarkPage(b: Bookmark) {
+    if (!editor || !finished || b.anchor.detached) return b.anchor.page;
+    try { return Math.max(0, caret(editor, b.anchor.position, paperLayout).column + b.anchor.pageOffset); }
+    catch { return b.anchor.page; }
+  }
+  const bookmarks = documentState.memory?.bookmarks || [];
+  const bookmarkPages = useMemo(() => bookmarks.map(bookmarkPage),
+    [editor, finished, paperLayout, documentState.memory?.bookmarks, documentState.content]);
+  const pages = Math.max(textPages, extraPages, ...projected.map((p) => p.page + 1), ...photoViews.map((p) => p.page + 1),
+    ...decorationViews.map((d) => d.page + 1), ...bookmarkPages.map((p) => p + 1));
+  useLayoutEffect(() => {
+    if (navigation.view === renderedView) return;
+    const direction: PageTurnDirection = navigation.view === 'writing' ? 'left-to-right' : 'right-to-left';
+    const leaf = paperRef.current?.querySelectorAll<HTMLElement>('.writing-leaf')[mobile ? 0 : direction === 'right-to-left' ? 1 : 0];
+    if (!reduced && leaf && paperRef.current && !turning.current) {
+      turning.current = true;
+      const slot = direction === 'right-to-left' ? 0 : 1;
+      const stationary = !mobile ? paperRef.current.querySelectorAll<HTMLElement>('.writing-leaf')[slot] : null;
+      pendingTurn.current = { direction, front: snapshotPage(paperRef.current, leaf.getBoundingClientRect()),
+        ...(stationary ? { stationary: { slot, snapshot: snapshotPage(paperRef.current, stationary.getBoundingClientRect()) } } : {}) };
+    }
+    setRenderedView(navigation.view);
+    if (navigation.view !== 'writing') { setDrawerOpen(false); setPendingAsset(null); }
+    editor?.commands.blur();
+  }, [navigation.view, renderedView, mobile, reduced, editor]);
   useEffect(() => {
     editor?.setEditable(!disabled && mode === 'type', false);
-    if (mode === 'draw') editor?.commands.blur();
+    if (mode !== 'type') editor?.commands.blur();
   }, [editor, disabled, mode]);
   useEffect(() => () => { history.current.clear(); clearStrokeCache(); }, []);
   useLayoutEffect(() => {
@@ -137,6 +211,14 @@ export function WritingSurface({ initial, cover, coverTitle, onChange, onEditor,
     const strokes = documentState.drawings?.strokes || [];
     setProjected(projectDrawings(strokes, editor, paperLayout));
   }, [editor, finished, size.width, size.height, paperLayout, documentState.content, documentState.drawings, spread, visible]);
+  useLayoutEffect(() => {
+    if (!editor || !finished || !size.width || !size.height) return;
+    setPhotoViews(projectPhotos(documentState.photos?.items || [], editor, paperLayout));
+  }, [editor, finished, size.width, size.height, paperLayout, documentState.content, documentState.photos, spread, visible]);
+  useLayoutEffect(() => {
+    if (!editor || !finished || !size.width || !size.height) return;
+    setDecorationViews(projectDecorations(documentState.decorations?.items || [], editor, paperLayout));
+  }, [editor, finished, size.width, size.height, paperLayout, documentState.content, documentState.decorations, spread, visible]);
   function scheduleMeasure() {
     cancelAnimationFrame(frame.current);
     frame.current = requestAnimationFrame(() => measureRef.current());
@@ -230,14 +312,30 @@ export function WritingSurface({ initial, cover, coverTitle, onChange, onEditor,
     if (!pending || !paperRef.current) return;
     pendingTurn.current = null;
     const leaf = paperRef.current.querySelectorAll<HTMLElement>('.writing-leaf')[mobile ? 0 : pending.direction === 'right-to-left' ? 0 : 1];
-    if (leaf) setTurn({ id: ++turnId.current, direction: pending.direction, front: pending.front,
+    if (leaf) setTurn({ id: ++turnId.current, direction: pending.direction, front: pending.front, stationary: pending.stationary,
       back: snapshotPage(paperRef.current, leaf.getBoundingClientRect()) });
     else turning.current = false;
-  }, [spread, mobile]);
+  }, [spread, mobile, renderedView]);
+  useEffect(() => {
+    const jump = navigation.jump;
+    if (!jump || handledJump.current === jump.nonce || renderedView !== 'writing' || navigation.view !== 'writing' ||
+        !editor || !finished || turning.current || turn) return;
+    const b = documentRef.current.memory?.bookmarks?.find((item) => item.id === jump.bookmark);
+    handledJump.current = jump.nonce;
+    if (!b) return;
+    const page = bookmarkPage(b);
+    navigating.current = true;
+    moveRef.current(Math.floor(page / visible), false);
+    if (!b.anchor.detached && b.anchor.kind === 'text') {
+      editor.commands.setTextSelection(Math.max(1, Math.min(b.anchor.position, editor.state.doc.content.size - 1)));
+    }
+    const id = requestAnimationFrame(() => { navigating.current = false; });
+    return () => { cancelAnimationFrame(id); navigating.current = false; };
+  }, [navigation.jump, navigation.view, renderedView, editor, finished, turn, visible, paperLayout]);
   function navigatePage(index: number) {
     if (!editor || turning.current || index < 0) return;
     if (index > Math.floor((pages - 1) / visible)) {
-      if (mode !== 'draw' || index !== spreadRef.current + 1) return;
+      if ((mode !== 'draw' && mode !== 'photo' && mode !== 'decorate') || index !== spreadRef.current + 1) return;
       setExtraPages((index + 1) * visible);
     }
     navigating.current = true;
@@ -258,6 +356,37 @@ export function WritingSurface({ initial, cover, coverTitle, onChange, onEditor,
     const next = { ...documentRef.current, ...values };
     documentRef.current = next; setDocumentState(next); changeRef.current(next);
   }
+  function updateMemory(memory: MemoryMetadata) { patch({ memory }); }
+  function addBookmark(name: string, color: RibbonColor, slot: number) {
+    const clean = name.trim().replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 80);
+    const memory = documentRef.current.memory || { version: 1 as const };
+    if (!editor || !clean || (memory.bookmarks?.length || 0) >= 100) return;
+    const page = spreadRef.current * visible + Math.max(0, Math.min(visible - 1, slot));
+    let position = editor.state.selection.head;
+    if (columnAt(position) !== page) {
+      let lo = 1, hi = Math.max(1, editor.state.doc.content.size - 1);
+      while (lo < hi) {
+        const mid = Math.floor((lo + hi) / 2);
+        if (columnAt(mid) < page) lo = mid + 1; else hi = mid;
+      }
+      position = lo;
+    }
+    try {
+      const c = caret(editor, position, paperLayout);
+      const b: Bookmark = { id: crypto.randomUUID(), name: clean, color,
+        anchor: { position, pageOffset: page - c.column, page, x: c.x, y: c.y,
+          kind: editor.state.doc.textContent ? 'text' : 'page' } };
+      updateMemory({ ...memory, bookmarks: [...(memory.bookmarks || []), b] });
+    } catch { /* The paper has not been measured yet. */ }
+  }
+  function updateBookmark(id: string, change: Partial<Pick<Bookmark, 'name' | 'color'>>) {
+    const memory = documentRef.current.memory;
+    if (memory) updateMemory({ ...memory, bookmarks: memory.bookmarks?.map((b) => b.id === id ? { ...b, ...change } : b) });
+  }
+  function removeBookmark(id: string) {
+    const memory = documentRef.current.memory;
+    if (memory) updateMemory({ ...memory, bookmarks: memory.bookmarks?.filter((b) => b.id !== id) });
+  }
   function setStrokes(strokes: DrawingStroke[], remember = true) {
     const before = documentRef.current.drawings?.strokes || [];
     if (strokes === before) return;
@@ -273,14 +402,167 @@ export function WritingSurface({ initial, cover, coverTitle, onChange, onEditor,
     const next = history.current.redo(documentRef.current.drawings?.strokes || []);
     if (next) setStrokes(next, false);
   }
+  function photos() { return documentRef.current.photos?.items || []; }
+  function decorations() { return documentRef.current.decorations?.items || []; }
+  function scrapbook(): Scrapbook { return { photos: photos(), decorations: decorations() }; }
+  function setScrapbook(next: Scrapbook, remember = true, key = '') {
+    if (remember) photoHistory.current.commit(scrapbook(), key);
+    patch({ photos: { version: 1, items: next.photos }, decorations: { version: 1, items: next.decorations } });
+  }
+  function setPhotos(items: Photo[], remember = true, key = '') {
+    if (remember) photoHistory.current.commit(scrapbook(), key);
+    patch({ photos: { version: 1, items } });
+  }
+  function setDecorations(items: Decoration[], remember = true, key = '') {
+    if (remember) photoHistory.current.commit(scrapbook(), key);
+    patch({ decorations: { version: 1, items } });
+  }
+  function updatePhoto(id: string, change: Partial<Photo>, key = '') {
+    setPhotos(photos().map((p) => p.id === id ? { ...p, ...change,
+      ...(change.layer && change.layer !== p.layer ? { order: nextOrder(scrapbook(), change.layer) } : {}),
+      ...(change.rotation !== undefined ? fitPhoto({ ...p, ...change }) : {}) } : p), true, key);
+  }
+  function undoPhoto() {
+    const next = photoHistory.current.undo(scrapbook());
+    if (next) setScrapbook(next, false);
+  }
+  function redoPhoto() {
+    const next = photoHistory.current.redo(scrapbook());
+    if (next) setScrapbook(next, false);
+  }
+  function removePhoto(id: string) {
+    setPhotos(photos().filter((p) => p.id !== id));
+    if (selectedPhoto === id) setSelectedPhoto(null);
+  }
+  function commitPhoto(id: string, g: Geometry, page: number) {
+    const p = photos().find((v) => v.id === id), view = photoViews.find((v) => v.photo.id === id);
+    if (!p || !view || p.locked) return;
+    const leaf = paperRef.current?.querySelectorAll<HTMLElement>('.writing-leaf')[page % visible];
+    let anchor = p.anchor;
+    const moved = Math.abs(g.x - view.x) > .1 || Math.abs(g.y - view.y) > .1;
+    if (leaf && editor && moved) {
+      const r = leaf.getBoundingClientRect();
+      paperRef.current?.classList.add('writing-paper--anchoring');
+      try { anchor = makeAnchor(editor, paperLayout, page, r.left + g.x * r.width / 600, r.top + g.y * r.height / 800); }
+      finally { paperRef.current?.classList.remove('writing-paper--anchoring'); }
+    }
+    updatePhoto(id, { ...g, x: moved ? g.x : p.x, y: moved ? g.y : p.y, anchor });
+  }
+  function duplicatePhoto(id: string) {
+    const p = photos().find((v) => v.id === id); if (!p || photos().length >= 100) return;
+    const copy = { ...p, ...fitPhoto({ ...p, x: p.x + 22, y: p.y + 22 }), id: crypto.randomUUID(), locked: false,
+      order: nextOrder(scrapbook(), p.layer) };
+    setPhotos([...photos(), copy]); setSelectedPhoto(copy.id);
+  }
+  function reorderPhoto(id: string, direction: -1 | 1) {
+    const page = photoViews.find((p) => p.photo.id === id)?.page ?? decorationViews.find((d) => d.decoration.id === id)?.page;
+    const pageIds = page === undefined ? undefined : new Set([
+      ...photoViews.filter((p) => p.page === page).map((p) => p.photo.id),
+      ...decorationViews.filter((d) => d.page === page).map((d) => d.decoration.id),
+    ]);
+    const before = scrapbook(), next = reorderScrapbook(before, id, direction, pageIds);
+    if (next !== before) setScrapbook(next);
+  }
+  function updateDecoration(id: string, change: Partial<Decoration>, key = '') {
+    setDecorations(decorations().map((d) => d.id === id ? { ...d, ...change,
+      ...(change.layer && change.layer !== d.layer ? { order: nextOrder(scrapbook(), change.layer) } : {}),
+      ...(change.rotation !== undefined ? fitPhoto({ ...d, ...change }) : {}) } : d), true, key);
+  }
+  function removeDecoration(id: string) {
+    if (decorations().find((d) => d.id === id)?.locked) return;
+    setDecorations(decorations().filter((d) => d.id !== id));
+    if (selectedDecoration === id) setSelectedDecoration(null);
+  }
+  function duplicateDecoration(id: string) {
+    const d = decorations().find((v) => v.id === id);
+    if (!d || decorations().length >= 200) return;
+    const copy = { ...d, ...fitPhoto({ ...d, x: d.x + 22, y: d.y + 22 }), id: crypto.randomUUID(),
+      locked: false, order: nextOrder(scrapbook(), d.layer) };
+    setDecorations([...decorations(), copy]); setSelectedDecoration(copy.id);
+  }
+  function commitDecoration(id: string, g: Geometry, page: number) {
+    const d = decorations().find((v) => v.id === id), view = decorationViews.find((v) => v.decoration.id === id);
+    if (!d || !view || d.locked) return;
+    const leaf = paperRef.current?.querySelectorAll<HTMLElement>('.writing-leaf')[page % visible];
+    let anchor = d.anchor;
+    const moved = Math.abs(g.x - view.x) > .1 || Math.abs(g.y - view.y) > .1;
+    if (leaf && editor && moved) {
+      const r = leaf.getBoundingClientRect();
+      paperRef.current?.classList.add('writing-paper--anchoring');
+      try { anchor = makeAnchor(editor, paperLayout, page, r.left + g.x * r.width / 600, r.top + g.y * r.height / 800); }
+      finally { paperRef.current?.classList.remove('writing-paper--anchoring'); }
+    }
+    updateDecoration(id, { ...g, x: moved ? g.x : d.x, y: moved ? g.y : d.y, anchor });
+  }
+  function placeDecoration(id: string, client?: { x: number; y: number }) {
+    const asset = assetFor(id);
+    if (!asset || !editor || !paperRef.current || disabled || turning.current || decorations().length >= 200) return;
+    const paper = paperRef.current.getBoundingClientRect();
+    if (client && (client.x < paper.left || client.x > paper.right || client.y < paper.top || client.y > paper.bottom)) return;
+    const slot = client ? Math.max(0, Math.min(visible - 1, Math.floor((client.x - paper.left) / (paper.width / visible)))) :
+      Math.max(0, Math.min(visible - 1, activePage.current - spreadRef.current * visible));
+    const page = spreadRef.current * visible + slot;
+    const leaf = paperRef.current.querySelectorAll<HTMLElement>('.writing-leaf')[slot]?.getBoundingClientRect();
+    if (!leaf) return;
+    const x = client ? (client.x - leaf.left) * 600 / leaf.width : 300;
+    const y = client ? (client.y - leaf.top) * 800 / leaf.height : 400;
+    const width = Math.max(65, Math.min(160, 160 * asset.width / asset.height));
+    const g = fitPhoto({ x, y, width, height: width * asset.height / asset.width, rotation: 0 });
+    paperRef.current.classList.add('writing-paper--anchoring');
+    let anchor: PageAnchor;
+    try { anchor = makeAnchor(editor, paperLayout, page, leaf.left + g.x * leaf.width / 600, leaf.top + g.y * leaf.height / 800); }
+    finally { paperRef.current.classList.remove('writing-paper--anchoring'); }
+    const d: Decoration = { id: crypto.randomUUID(), assetId: id, anchor, ...g, flipX: false, flipY: false,
+      opacity: 1, locked: false, layer: 'front', order: nextOrder(scrapbook(), 'front') };
+    setDecorations([...decorations(), d]); setSelectedDecoration(d.id);
+    setPendingAsset(null); setDrawerOpen(false); setMode('decorate');
+  }
+  async function addPhotos(files: FileList | File[], client?: { x: number; y: number }) {
+    if (disabled || turning.current || processingRef.current || !editor || !paperRef.current) return;
+    const list = Array.from(files);
+    if (!list.length) return;
+    const rect = paperRef.current.getBoundingClientRect(), slot = client
+      ? Math.max(0, Math.min(visible - 1, Math.floor((client.x - rect.left) / (rect.width / visible))))
+      : Math.max(0, Math.min(visible - 1, activePage.current - spreadRef.current * visible));
+    const page = spreadRef.current * visible + slot;
+    const leaf = paperRef.current.querySelectorAll<HTMLElement>('.writing-leaf')[slot]?.getBoundingClientRect();
+    if (!leaf) return;
+    const x = client ? Math.max(0, Math.min(600, (client.x - leaf.left) * 600 / leaf.width)) : 300;
+    const y = client ? Math.max(0, Math.min(800, (client.y - leaf.top) * 800 / leaf.height)) : 430;
+    paperRef.current.classList.add('writing-paper--anchoring');
+    let anchor: PageAnchor;
+    try { anchor = makeAnchor(editor, paperLayout, page, leaf.left + x * leaf.width / 600, leaf.top + y * leaf.height / 800); }
+    finally { paperRef.current.classList.remove('writing-paper--anchoring'); }
+    processingRef.current = true; setProcessing(true); setMode('photo'); setPhotoMessage('Processing photographs…');
+    const messages: string[] = [];
+    try {
+      for (const file of list) {
+        if (photos().length >= 100) { messages.push('This entry can contain up to 100 photographs.'); break; }
+        try {
+          const result = await photoStore.add(file);
+          const width = 235, height = Math.max(75, Math.min(380, width * result.height / result.width + 43));
+          const offset = (photos().length % 4) * 14;
+          const p: Photo = { id: crypto.randomUUID(), attachmentId: result.id, anchor,
+            filename: file.name.replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 255),
+            ...fitPhoto({ x: x + offset, y: y + offset, width, height, rotation: 0 }),
+            frame: 'white', filter: 'original', crop: [0, 0, 1, 1], brightness: 100, contrast: 100,
+            saturation: 100, intensity: 100, caption: '', font: 'Caveat', ink: '#653C25', fontSize: 24, layer: 'front', locked: false,
+            order: nextOrder(scrapbook(), 'front') };
+          setPhotos([...photos(), p]); setSelectedPhoto(p.id);
+          messages.push(result.reduced ? 'Photograph added at reduced resolution for storage.' : 'Photograph added.');
+        } catch (error) { messages.push(error instanceof Error ? error.message : 'Unable to process photograph.'); }
+      }
+    } finally { processingRef.current = false; setProcessing(false); setPhotoMessage(messages.join(' ')); }
+  }
   useEffect(() => {
-    if (mode !== 'draw') return;
+    if (mode !== 'draw' && mode !== 'photo' && mode !== 'decorate') return;
     const shortcut = (event: KeyboardEvent) => {
       if (!(event.ctrlKey || event.metaKey) || event.altKey || disabled) return;
       const key = event.key.toLowerCase();
       if (key === 'z' || key === 'y') {
         event.preventDefault(); event.stopPropagation();
-        if (key === 'y' || event.shiftKey) redoDrawing(); else undoDrawing();
+        if (mode === 'photo' || mode === 'decorate') { if (key === 'y' || event.shiftKey) redoPhoto(); else undoPhoto(); }
+        else if (key === 'y' || event.shiftKey) redoDrawing(); else undoDrawing();
       }
     };
     window.addEventListener('keydown', shortcut, true);
@@ -336,11 +618,48 @@ export function WritingSurface({ initial, cover, coverTitle, onChange, onEditor,
   }, [documentState]);
   const spreadCount = Math.max(1, Math.ceil(pages / visible));
   return <>
-    <DrawingToolbar mode={mode} setMode={setMode} brush={brush} setBrush={setBrush} disabled={disabled}
+    {renderedView !== 'writing' && <MemoryNavigationBar view={renderedView} onView={navigation.onView} disabled={disabled || !!turn} />}
+    {renderedView === 'writing' && <>
+    <DrawingToolbar mode={mode} setMode={setMode} stationeryOpen={drawerOpen}
+      openCalendar={() => { navigation.onDate(documentRef.current.date || localDate()); navigation.onView('calendar'); }}
+      openDetails={() => navigation.onView('details')}
+      openMemories={() => { navigation.onDate(documentRef.current.date || localDate()); navigation.onView('index'); }}
+      openStationery={() => { setMode('decorate'); setPendingAsset(null); setDrawerOpen(true); }}
+      brush={brush} setBrush={setBrush} disabled={disabled || !!turn}
       canUndo={history.current.canUndo()} canRedo={history.current.canRedo()} undo={undoDrawing} redo={redoDrawing}
       pages={Array.from({ length: visible }, (_, i) => spread * visible + i)} clearPage={clearPage} />
     {mode === 'type' && <WritingToolbar editor={disabled ? null : editor} document={documentState} onPreferences={patch} />}
-    <div className={'writing-stage' + (fallback ? ' writing-stage--fallback' : '')} ref={stageRef}>
+    {mode === 'photo' && <PhotoToolbar selected={photos().find((p) => p.id === selectedPhoto)} disabled={disabled || processing || !!turn} turning={!!turn}
+      onFiles={(files) => { void addPhotos(files); }} update={(change, key) => { if (selectedPhoto) updatePhoto(selectedPhoto, change, key); }}
+      duplicate={() => { if (selectedPhoto) duplicatePhoto(selectedPhoto); }} remove={() => { if (selectedPhoto) removePhoto(selectedPhoto); }}
+      reorder={(d) => { if (selectedPhoto) reorderPhoto(selectedPhoto, d); }}
+      undo={undoPhoto} redo={redoPhoto} canUndo={photoHistory.current.canUndo()} canRedo={photoHistory.current.canRedo()} />}
+    {mode === 'decorate' && <DecorationToolbar selected={decorations().find((d) => d.id === selectedDecoration)}
+      disabled={disabled || !!turn} update={(change, key) => { if (selectedDecoration) updateDecoration(selectedDecoration, change, key); }}
+      duplicate={() => { if (selectedDecoration) duplicateDecoration(selectedDecoration); }}
+      remove={() => { if (selectedDecoration) removeDecoration(selectedDecoration); }}
+      reorder={(d) => { if (selectedDecoration) reorderPhoto(selectedDecoration, d); }}
+      undo={undoPhoto} redo={redoPhoto} canUndo={photoHistory.current.canUndo()} canRedo={photoHistory.current.canRedo()} />}
+    {mode === 'decorate' && pendingAsset && <div className="photo-status decoration-placement" role="status">
+      <span>Choose a spot on the page for {assetFor(pendingAsset)?.label}.</span>
+      <button type="button" onClick={() => placeDecoration(pendingAsset)}>Place at center</button>
+      <button type="button" onClick={() => setPendingAsset(null)}>Cancel placement</button>
+    </div>}
+    {photoMessage && <div className="photo-status" role="status">{photoMessage}</div>}
+    </>}
+    <div className={'writing-stage' + (fallback ? ' writing-stage--fallback' : '')} ref={stageRef}
+      onDragOver={(e) => { if (e.dataTransfer.types.includes('Files') || e.dataTransfer.types.includes(DECORATION_DRAG_TYPE)) {
+        e.preventDefault(); e.dataTransfer.dropEffect = 'copy';
+      } }}
+      onDrop={(e) => {
+        const id = e.dataTransfer.getData(DECORATION_DRAG_TYPE);
+        if (id) { e.preventDefault(); placeDecoration(id, { x: e.clientX, y: e.clientY }); }
+        else if (e.dataTransfer.files.length) { e.preventDefault(); void addPhotos(e.dataTransfer.files, { x: e.clientX, y: e.clientY }); }
+      }}
+      onPasteCapture={(e) => {
+        const files = [...e.clipboardData.items].filter((i) => i.kind === 'file' && i.type.startsWith('image/')).map((i) => i.getAsFile()).filter((f): f is File => !!f);
+        if (files.length) { e.preventDefault(); e.stopPropagation(); void addPhotos(files); }
+      }}>
       {!fallback && size.width > 0 && <div className="writing-scene">
         <WebGLErrorBoundary onError={unavailable}><Suspense fallback={null}>
           <DiaryScene isOpen={open} pageTurn={null} onOpen={noop} onCoverTransitionComplete={complete}
@@ -348,11 +667,19 @@ export function WritingSurface({ initial, cover, coverTitle, onChange, onEditor,
             selectedCover={cover} selectedTitle={coverTitle} onUnavailable={unavailable} instantResize />
         </Suspense></WebGLErrorBoundary>
       </div>}
-      {finished && size.width > 0 && <div className="writing-paper" ref={paperRef}
+      {finished && size.width > 0 && <div className={'writing-paper' + (mode === 'photo' || mode === 'decorate' ? ' writing-paper--photos' : '') +
+        (mode === 'decorate' && pendingAsset ? ' writing-paper--placing' : '')} ref={paperRef}
+        onClick={(e) => { if (renderedView === 'writing' && mode === 'decorate' && pendingAsset) placeDecoration(pendingAsset, { x: e.clientX, y: e.clientY }); }}
+        onPointerDownCapture={(e) => {
+          const r = e.currentTarget.getBoundingClientRect();
+          activePage.current = spread * visible + Math.max(0, Math.min(visible - 1, Math.floor((e.clientX - r.left) / (r.width / visible))));
+        }}
         style={{ left: bounds.left, top: bounds.top, width: bounds.width, height: bounds.height,
           '--writing-line': lineHeight * paperScale + 'px' } as React.CSSProperties}>
-        {Array.from({ length: visible }, (_, i) => <div key={i} className={'writing-leaf paper-' + documentState.paper}
+        {Array.from({ length: visible }, (_, i) => <div key={i} className={'writing-leaf paper-' + (renderedView === 'writing' ? documentState.paper : 'blank')}
           style={{ left: (i * 100 / visible) + '%', width: (100 / visible) + '%' }} />)}
+        <div className={'writing-content' + (renderedView !== 'writing' ? ' writing-content--hidden' : '')}
+          inert={renderedView !== 'writing' || !!turn}>
         {spread === 0 && <div className="writing-heading" style={{ width: pageWidth, paddingInline: margin }}>
           <label className="entry-date"><span>{displayDate(documentState.date)}</span>
             <input type="date" aria-label="Entry date" disabled={disabled} value={documentState.date}
@@ -386,18 +713,43 @@ export function WritingSurface({ initial, cover, coverTitle, onChange, onEditor,
           return <DrawingLayer key={page} page={page} slot={slot} visible={visible} strokes={strokesByPage.get(page) || NO_STROKES}
             brush={brush} active={mode === 'draw' && !disabled && !turn} onAnchor={anchorAt} onFinish={finishDrawing} />;
         })}
+        {Array.from({ length: visible }, (_, slot) => (['back', 'front'] as const).map((layer) =>
+          <PhotoLayer key={slot + ':' + layer} items={photoViews} decorations={decorationViews} page={spread * visible + slot}
+            slot={slot} visible={visible} layer={layer} store={photoStore} photoActive={mode === 'photo' && !disabled && !turn}
+            decorationActive={mode === 'decorate' && !pendingAsset && !disabled && !turn}
+            selectedPhoto={selectedPhoto} selectedDecoration={selectedDecoration}
+            onSelectPhoto={setSelectedPhoto} onSelectDecoration={setSelectedDecoration} onCommitPhoto={commitPhoto}
+            onCommitDecoration={commitDecoration} onRemovePhoto={removePhoto} onRemoveDecoration={removeDecoration} />))}
         {documentState.drawings?.strokes.some((s) => s.anchor.detached) && <div className="drawing-anchor-warning" role="status">
           Some drawings remain on their original pages because their attached text was removed.
         </div>}
         {Array.from({ length: visible }, (_, i) => <span className="leaf-number" key={i}
           style={{ left: (i * 100 / visible) + '%', width: (100 / visible) + '%' }}>{spread * visible + i + 1}</span>)}
+        {bookmarks.map((b, index) => {
+          const page = bookmarkPages[index], slot = page % visible;
+          if (Math.floor(page / visible) !== spread) return null;
+          const fromLeft = !mobile && slot === 0;
+          const offset = 3 + (bookmarkPages.slice(0, index).filter((other) => other === page).length % 5) * 4;
+          return <button type="button" key={b.id} className={'page-ribbon ribbon--' + b.color}
+            aria-label={'Bookmark: ' + b.name} title={b.name} style={fromLeft ? { left: offset + '%' } : { right: offset + '%' }}
+            onClick={() => navigation.onView('bookmarks')} />;
+        })}
+        </div>
+        {renderedView !== 'writing' && <div className="memory-pages-container" inert={!!turn || disabled}>
+          <MemoryPages key={renderedView} nav={{ ...navigation, view: renderedView }} document={documentState}
+            actions={{ update: updateMemory, addBookmark, updateBookmark, removeBookmark }} spread={spread} visible={visible} />
+        </div>}
+        <StationaryPage turn={turn} visible={visible} />
         <WritingTurn turn={turn} mobile={mobile} height={bounds.height} done={done} />
       </div>}
     </div>
-    <nav className="writing-pages" aria-label="Page navigation">
+    {renderedView === 'writing' && <nav className="writing-pages" aria-label="Page navigation">
       <button type="button" aria-label="Previous pages" disabled={spread === 0} onClick={() => navigatePage(spread - 1)}><ChevronLeft /></button>
       <span>{mobile ? 'Page ' + (spread + 1) : 'Pages ' + (spread * 2 + 1) + '–' + (spread * 2 + 2)} of {spreadCount * visible}</span>
-      <button type="button" aria-label="Next pages" disabled={!!turn || (mode !== 'draw' && spread + 1 >= spreadCount)} onClick={() => navigatePage(spread + 1)}><ChevronRight /></button>
-    </nav>
+      <button type="button" aria-label="Next pages" disabled={!!turn || (mode === 'type' && spread + 1 >= spreadCount)} onClick={() => navigatePage(spread + 1)}><ChevronRight /></button>
+    </nav>}
+    {drawerOpen && <StationeryDrawer onClose={() => setDrawerOpen(false)} onChoose={(id) => {
+      setPendingAsset(id); setDrawerOpen(false);
+    }} />}
   </>;
 }

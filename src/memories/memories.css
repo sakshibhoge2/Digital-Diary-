@@ -1,0 +1,96 @@
+.memory-nav { flex: 0 0 auto; display: flex; justify-content: center; gap: 5px; padding: 5px 8px;
+  background: #f1dfbb; border-bottom: 1px solid #b48c56; overflow-x: auto; }
+.memory-nav button, .memory-leaf button, .memory-leaf select, .memory-leaf input {
+  font: 500 17px/1.15 "Cormorant Garamond", Georgia, serif; color: #482d1c; }
+.memory-nav button, .memory-leaf button:not(.calendar-day):not(.index-line):not(.ink-link),
+.memory-leaf select, .memory-leaf input { border: 1px solid #ad8958; border-radius: 4px; background: #f5e5c7; padding: 4px 8px; }
+.memory-nav button { white-space: nowrap; cursor: pointer; }
+.memory-nav button[aria-current=page] { background: #dfc28c; border-color: #866030; }
+.memory-pages { position: absolute; inset: 0; z-index: 5; color: #51341f; font-family: "Cormorant Garamond", "Noto Serif Devanagari", Georgia, serif; }
+.memory-leaf { position: absolute; top: 0; bottom: 0; width: 50%; box-sizing: border-box; overflow-y: auto;
+  overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #b29468 transparent; padding: 5% 4% 5%; }
+.memory-leaf--left { left: 0; } .memory-leaf--right { right: 0; }
+.memory-leaf--single { left: 0; width: 100%; padding: 7% 9% 10%; }
+.memory-leaf h2 { margin: 0 0 .35em; font: 400 clamp(23px, 5.5cqh, 42px)/1.12 "Great Vibes", "Cormorant Garamond", Georgia, serif; }
+.memory-leaf h3 { margin: .65em 0 .25em; font: 600 clamp(18px, 3.4cqh, 29px)/1.1 "Cormorant Garamond", Georgia, serif; }
+.memory-leaf p { margin: .35em 0; font-size: clamp(15px, 2.8cqh, 23px); line-height: 1.28; }
+.memory-leaf button { cursor: pointer; }
+.memory-leaf button:disabled, .memory-nav button:disabled { opacity: .5; cursor: default; }
+.memory-leaf :focus-visible, .memory-nav :focus-visible { outline: 2px solid #875b25; outline-offset: 2px; }
+.calendar-controls { display: flex; align-items: center; gap: 4px; margin-bottom: 8px; }
+.calendar-controls select { flex: 1; min-width: 0; } .calendar-controls input { width: 68px; min-width: 0; }
+.calendar-controls button { display: grid; place-items: center; padding: 4px !important; }
+.calendar-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 1px; text-align: center; }
+.calendar-weekday { font-size: clamp(11px, 2.3cqh, 17px); font-weight: 600; color: #79573a; padding: 3px 0;
+  border-bottom: 1px solid #a9895c66; }
+.calendar-day { position: relative; border: 0; background: transparent; color: #51341f; min-height: clamp(27px, 5.5cqh, 46px);
+  border-bottom: 1px solid #a9895c44;
+  font: 500 clamp(15px, 3cqh, 24px)/1 "Cormorant Garamond", Georgia, serif !important; padding: 0 0 4px; }
+.calendar-day--selected::after, .stamp-options button[aria-pressed=true]::after {
+  content: ""; position: absolute; inset: 1px 3px 3px; background: url('./ink-circle.svg') center / 100% 100% no-repeat;
+  transform: rotate(-8deg); pointer-events: none; }
+.calendar-dots { position: absolute; bottom: 2px; left: 0; right: 0; display: flex; gap: 2px; justify-content: center; }
+.mood-dot { width: 5px; height: 5px; border-radius: 50%; background: #ae8852; }
+.mood-dot--happy { background: #c3973a; } .mood-dot--content { background: #bd7665; }
+.mood-dot--okay { background: #9b8048; } .mood-dot--a-bit-down { background: #728f99; } .mood-dot--sad { background: #777ba1; }
+.ink-link { border: 0; background: transparent; color: #704826; text-decoration: underline; padding: 3px 2px; }
+.calendar-memory-summary { border-top: 1px solid #a9895c66; margin-top: 8px; padding-top: 2px; }
+.calendar-memory-summary .ink-link { display: block; text-align: left; }
+.calendar-memory-summary .memory-preview:has(.memory-thumbnail) {
+  display: grid; grid-template-columns: 74px minmax(0, 1fr); gap: 2px 9px; align-items: start; margin: 5px 0 8px;
+}
+.calendar-memory-summary .memory-thumbnail { grid-row: span 2; width: 70px; padding: 3px 3px 8px; }
+.calendar-memory-summary .memory-preview > button { justify-self: start; }
+.calendar-memory-summary .memory-preview h3 { margin: 0; }
+.calendar-memory-summary .memory-excerpt { font-size: clamp(14px, 2.4cqh, 19px); }
+.memory-date, .index-line small { color: #76563a; }
+.memory-preview { margin: 8px 0 14px; }
+.memory-preview--compact { border-bottom: 1px solid #ad895866; padding-bottom: 8px; }
+.memory-thumbnail { display: block; max-width: 100%; width: min(190px, 80%); aspect-ratio: 1.12; object-fit: cover;
+  padding: 7px 7px 19px; box-sizing: border-box; background: #f8ecd4; box-shadow: 1px 3px 7px #54371b55; transform: rotate(-2deg); }
+.memory-excerpt { white-space: pre-wrap; overflow-wrap: anywhere; font-style: italic; }
+.memory-illustration { width: 36px; height: 36px; object-fit: contain; flex-shrink: 0; }
+.memory-stamp-label { display: inline-flex; align-items: center; gap: 4px; font-style: italic; }
+.memory-stamp-label img { width: 25px; height: 25px; }
+.stamp-options { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 3px; }
+.stamp-options button { position: relative; display: flex; flex-direction: column; align-items: center; gap: 1px;
+  border: 0 !important; background: transparent !important; padding: 3px !important; font-size: clamp(12px, 2.3cqh, 18px) !important; }
+.stamp-options .memory-illustration { width: min(100%, 54px); height: auto; aspect-ratio: 1; }
+.stamp-options button[aria-pressed=true]::after { inset: 0 2px; }
+.memory-leaf hr { border: 0; border-top: 1px solid #a9895c66; margin: 10px 0; }
+.bookmark-form, .bookmark-editor, .day-entry-list { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin: 5px 0; }
+.bookmark-form input, .bookmark-editor input { flex: 1 1 100px; min-width: 0; }
+.bookmark-editor { border-bottom: 1px solid #ad895866; padding: 4px 0; }
+.favourite-toggle { display: inline-flex; align-items: center; gap: 5px; }
+.ribbon-swatch { display: inline-block; width: 12px; height: 22px; flex-shrink: 0; clip-path: polygon(0 0,100% 0,100% 100%,50% 78%,0 100%);
+  background: repeating-linear-gradient(90deg, #ffffff24 0 1px, transparent 1px 3px), var(--ribbon); }
+.ribbon--burgundy { --ribbon: #7c293a; } .ribbon--dusty-rose { --ribbon: #ad6e79; }
+.ribbon--sage-green { --ribbon: #607b60; } .ribbon--midnight-blue { --ribbon: #35466b; }
+.ribbon--antique-gold { --ribbon: #a77b32; } .ribbon--lavender { --ribbon: #877398; }
+.page-ribbon { position: absolute; top: -12px; z-index: 6; width: 23px; height: 60px; padding: 0; border: 0;
+  background: repeating-linear-gradient(90deg, #ffffff24 0 1px, #00000012 1px 2px, transparent 2px 4px),
+    linear-gradient(90deg, #00000025, #ffffff19 32%, transparent 65%, #00000024), var(--ribbon);
+  clip-path: polygon(0 0,100% 0,100% 100%,50% 82%,0 100%); filter: drop-shadow(1px 2px 2px #39200d88); cursor: pointer; }
+.index-line { width: 100%; display: flex; align-items: center; text-align: left; gap: 6px; border: 0; border-bottom: 1px solid #aa895a66;
+  background: transparent; padding: 5px 2px; font: 500 clamp(16px, 3cqh, 24px)/1.1 "Caveat", cursive !important; }
+.index-line span:not(.ribbon-swatch) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.index-line small { display: block; font: 500 14px/1.15 "Cormorant Garamond", Georgia, serif; }
+.index-line--selected { border-bottom-color: #80562b; }
+.index-line .memory-illustration { width: 26px; height: 26px; }
+.memory-search { display: flex; align-items: center; gap: 4px; } .memory-search input { width: 100%; min-width: 0; }
+.detail-stamp { width: 55px; height: 55px; }
+.memory-mobile-day { display: none; }
+.writing-content--hidden { visibility: hidden; pointer-events: none; }
+@media (max-width: 740px) {
+  .memory-nav { justify-content: center; flex-wrap: wrap; overflow: visible; gap: 3px; padding: 4px; }
+  .memory-nav button { min-height: 40px; padding: 3px 6px; }
+  .memory-leaf--single { bottom: 42px; }
+  .memory-mobile-day { display: block; position: absolute; bottom: 5px; left: 9%; width: 82%; min-height: 36px;
+    border: 1px solid #ad8958; background: #f5e5c7; color: #482d1c; font: 600 17px "Cormorant Garamond", Georgia, serif; }
+  .memory-leaf button:not(.calendar-day):not(.index-line):not(.ink-link) { min-height: 38px; }
+  .calendar-day { min-height: 34px; }
+  .page-ribbon { top: -8px; width: 19px; height: 48px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .memory-pages *, .memory-nav * { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+}

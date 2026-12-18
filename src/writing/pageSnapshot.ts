@@ -19,8 +19,27 @@ export function snapshotPage(root: HTMLElement, rect: DOMRect): HTMLCanvasElemen
       } else ctx.fillRect(rect.width * .09, y, rect.width * .82, 1);
     }
   }
+  const visible = (el: Element) => getComputedStyle(el).visibility !== 'hidden' && getComputedStyle(el).display !== 'none';
+  function drawScrapbook(layer: 'back' | 'front') {
+    for (const item of root.querySelectorAll<HTMLElement>('.photo-page--' + layer + ' .photo-item')) {
+      const page = item.parentElement?.getBoundingClientRect();
+      const image = item.querySelector<HTMLCanvasElement | HTMLImageElement>('.photo-art, .decoration-art');
+      if (!page || !image || !visible(item) || page.right <= rect.left || page.left >= rect.right ||
+        (image instanceof HTMLImageElement && (!image.complete || !image.naturalWidth))) continue;
+      const x = Number(item.dataset.itemX), y = Number(item.dataset.itemY);
+      const w = Number(item.dataset.itemWidth) * page.width / 600, h = Number(item.dataset.itemHeight) * page.height / 800;
+      if (!Number.isFinite(x + y + w + h) || !w || !h) continue;
+      ctx!.save();
+      ctx!.translate(page.left - rect.left + x * page.width / 600, page.top - rect.top + y * page.height / 800);
+      ctx!.rotate(Number(item.dataset.itemRotation) * Math.PI / 180);
+      ctx!.globalAlpha = Number(item.dataset.itemOpacity) || 1;
+      if (image instanceof HTMLImageElement) ctx!.scale(image.dataset.flipX === 'true' ? -1 : 1, image.dataset.flipY === 'true' ? -1 : 1);
+      ctx!.drawImage(image, -w / 2, -h / 2, w, h); ctx!.restore();
+    }
+  }
+  drawScrapbook('back');
   const title = root.querySelector<HTMLInputElement>('.entry-title');
-  if (title?.value) {
+  if (title?.value && visible(title)) {
     const r = title.getBoundingClientRect();
     if (r.right > rect.left && r.left < rect.right) {
       const style = getComputedStyle(title);
@@ -41,8 +60,13 @@ export function snapshotPage(root: HTMLElement, rect: DOMRect): HTMLCanvasElemen
   while ((node = walker.nextNode()) && words < 12000) {
     const text = node.textContent || '';
     const parent = node.parentElement;
-    if (!parent || !text) continue;
+    if (!parent || !text || !visible(parent) || parent.closest('.photo-item, select')) continue;
     const style = getComputedStyle(parent);
+    const memoryLeaf = parent.closest<HTMLElement>('.memory-leaf')?.getBoundingClientRect();
+    if (memoryLeaf) {
+      ctx.save(); ctx.beginPath();
+      ctx.rect(memoryLeaf.left - rect.left, memoryLeaf.top - rect.top, memoryLeaf.width, memoryLeaf.height); ctx.clip();
+    }
     const fontSize = parseFloat(style.fontSize) * (parent.closest('.writing-flow') ? scale : 1);
     ctx.font = style.fontStyle + ' ' + style.fontWeight + ' ' + fontSize + 'px ' + style.fontFamily;
     ctx.fillStyle = style.color;
@@ -82,6 +106,31 @@ export function snapshotPage(root: HTMLElement, rect: DOMRect): HTMLCanvasElemen
       }
     }
     range.detach();
+    if (memoryLeaf) ctx.restore();
+  }
+  for (const image of root.querySelectorAll<HTMLImageElement>('.memory-pages img')) {
+    if (!visible(image) || !image.complete || !image.naturalWidth) continue;
+    const r = image.getBoundingClientRect(), leaf = image.closest('.memory-leaf')?.getBoundingClientRect();
+    if (!leaf || r.right <= rect.left || r.left >= rect.right || r.bottom <= leaf.top || r.top >= leaf.bottom) continue;
+    ctx.save(); ctx.beginPath();
+    ctx.rect(leaf.left - rect.left, leaf.top - rect.top, leaf.width, leaf.height); ctx.clip();
+    ctx.drawImage(image, r.left - rect.left, r.top - rect.top, r.width, r.height); ctx.restore();
+  }
+  for (const el of root.querySelectorAll<HTMLInputElement | HTMLSelectElement>('.memory-pages input, .memory-pages select')) {
+    if (!visible(el)) continue;
+    const r = el.getBoundingClientRect(), style = getComputedStyle(el);
+    if (r.right <= rect.left || r.left >= rect.right) continue;
+    ctx.font = style.fontSize + ' ' + style.fontFamily; ctx.fillStyle = style.color;
+    const value = el instanceof HTMLSelectElement ? el.selectedOptions[0]?.text || '' : el.value;
+    ctx.fillText(value, r.left - rect.left + 4, r.top - rect.top + r.height * .7);
+  }
+  for (const el of root.querySelectorAll<HTMLElement>('.memory-pages .calendar-day--selected, .memory-pages .mood-dot')) {
+    if (!visible(el)) continue;
+    const r = el.getBoundingClientRect();
+    ctx.beginPath(); ctx.ellipse(r.left - rect.left + r.width / 2, r.top - rect.top + r.height / 2,
+      Math.max(1, r.width / 2 - 2), Math.max(1, r.height / 2 - 2), -.08, 0, Math.PI * 2);
+    if (el.classList.contains('mood-dot')) { ctx.fillStyle = getComputedStyle(el).backgroundColor; ctx.fill(); }
+    else { ctx.strokeStyle = '#875333'; ctx.lineWidth = 2; ctx.stroke(); }
   }
   // Draw the visible paper layer into the transient sheet texture. It never leaves memory.
   for (const layer of root.querySelectorAll<HTMLCanvasElement>('.drawing-committed')) {
@@ -90,5 +139,6 @@ export function snapshotPage(root: HTMLElement, rect: DOMRect): HTMLCanvasElemen
       ctx.drawImage(layer, r.left - rect.left, r.top - rect.top, r.width, r.height);
     }
   }
+  drawScrapbook('front');
   return canvas;
 }

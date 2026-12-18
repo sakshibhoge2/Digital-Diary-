@@ -10,9 +10,10 @@ function encoded(min: number, max: number) {
 }
 const envelope = { encryptedPayload: encoded(16, 512 * 1024), iv: encoded(12, 12), encryptionVersion: z.literal(1) };
 export const entryIdSchema = diaryIdSchema;
-export const createEntrySchema = z.object({ entryId: entryIdSchema, ...envelope }).strict();
+const attachmentIds = z.array(entryIdSchema).max(100).refine((ids) => new Set(ids).size === ids.length).optional();
+export const createEntrySchema = z.object({ entryId: entryIdSchema, ...envelope, attachmentIds }).strict();
 export const updateEntrySchema = z.object({
-  ...envelope, expectedRevision: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER - 1),
+  ...envelope, attachmentIds, expectedRevision: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER - 1),
 }).strict();
 export const listEntriesSchema = z.object({
   cursor: z.string().regex(/^[0-9a-f]{24}$/).optional(),

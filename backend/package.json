@@ -8,11 +8,14 @@
     "build": "tsc",
     "start": "node dist/server.js",
     "typecheck": "tsc --noEmit",
-    "test": "node --import tsx --test tests/auth.test.mjs tests/vault.test.mjs tests/diaries.test.mjs tests/entries.test.mjs",
+    "test": "node --import tsx --test tests/auth.test.mjs tests/vault.test.mjs tests/diaries.test.mjs tests/entries.test.mjs tests/attachments.test.mjs",
     "test:deployment": "npm run build && node --test tests/deployment.test.mjs",
     "test:browser": "node --import tsx tests/browser-server.mjs",
     "test:browser-vault": "node --import tsx tests/browser-vault.mjs",
-    "test:browser-drawing": "node --import tsx tests/browser-vault.mjs --drawing"
+    "test:browser-drawing": "node --import tsx tests/browser-vault.mjs --drawing",
+    "test:browser-photos": "node --import tsx tests/browser-vault.mjs --photos",
+    "test:browser-studio": "node --import tsx tests/browser-vault.mjs --studio",
+    "test:browser-memories": "node --import tsx tests/browser-vault.mjs --memories"
   },
   "dependencies": {
     "argon2": "^0.45.3",

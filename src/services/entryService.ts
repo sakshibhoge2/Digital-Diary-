@@ -26,8 +26,8 @@ export const entryService = {
     apiRequest<{ entries: EncryptedEntry[]; nextCursor: string | null }>(path(diary) + (cursor ? '?cursor=' + cursor : ''), { signal: bounded(signal) }),
   get: (diary: string, entry: string, signal: AbortSignal) =>
     apiRequest<{ entry: EncryptedEntry }>(path(diary) + '/' + encodeURIComponent(entry), { signal: bounded(signal) }),
-  create: (account: string, diary: string, entry: string, c: Ciphertext, signal: AbortSignal) =>
-    mutate(path(diary), 'POST', account, { entryId: entry, ...payload(c) }, signal),
-  update: (account: string, diary: string, entry: string, revision: number, c: Ciphertext, signal: AbortSignal) =>
-    mutate(path(diary) + '/' + encodeURIComponent(entry), 'PATCH', account, { expectedRevision: revision, ...payload(c) }, signal),
+  create: (account: string, diary: string, entry: string, c: Ciphertext, signal: AbortSignal, attachmentIds?: string[]) =>
+    mutate(path(diary), 'POST', account, { entryId: entry, ...payload(c), attachmentIds }, signal),
+  update: (account: string, diary: string, entry: string, revision: number, c: Ciphertext, signal: AbortSignal, attachmentIds?: string[]) =>
+    mutate(path(diary) + '/' + encodeURIComponent(entry), 'PATCH', account, { expectedRevision: revision, ...payload(c), attachmentIds }, signal),
 };

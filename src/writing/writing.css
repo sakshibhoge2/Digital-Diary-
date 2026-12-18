@@ -43,6 +43,8 @@
 .writing-stage { position: relative; flex: 1 1 auto; min-height: 0; isolation: isolate; }
 .writing-scene { position: absolute; inset: 0; pointer-events: none; z-index: 0; }
 .writing-paper { position: absolute; z-index: 1; container-type: size; color: #182b52; }
+.writing-content { display: contents; }
+.memory-pages-container { position: absolute; inset: 0; z-index: 5; }
 .writing-leaf { position: absolute; top: 0; bottom: 0; pointer-events: none; }
 .writing-leaf::after { content: ""; position: absolute; top: 18%; bottom: 8%; left: 9%; right: 9%; }
 .paper-ruled::after { background: repeating-linear-gradient(to bottom, transparent 0, transparent calc(var(--writing-line) - 1px),
@@ -79,7 +81,9 @@
   font: 400 var(--writing-line)/var(--writing-line) "Caveat", "Noto Serif Devanagari", Georgia, serif; }
 .leaf-number { position: absolute; bottom: 2%; text-align: center; color: #7c6042; pointer-events: none;
   font: 500 clamp(12px, 2.3cqh, 21px)/1 "Cormorant Garamond", Georgia, serif; }
-.writing-turn { position: absolute; inset: 0; pointer-events: none; z-index: 4; }
+.writing-turn { position: absolute; inset: 0; pointer-events: none; z-index: 8; }
+.writing-stationary { position: absolute; top: 0; height: 100%; pointer-events: none; z-index: 7;
+  background: #f1dfc1 url('../assets/images/diary-paper.png') center / 100% 100%; }
 .writing-turn--idle { visibility: hidden; }
 .writing-pages { display: flex; flex: 0 0 auto; align-items: center; justify-content: center; gap: 13px;
   min-height: 44px; padding: 3px; background: #51341f; color: #fff0d1; font-size: 18px; }

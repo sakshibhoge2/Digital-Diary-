@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { resolve } from 'node:path';
@@ -22,7 +22,8 @@ for (const path of ['/login', '/register', '/bookshelf', '/vault/setup', '/vault
   assert.ok(destination(path)?.startsWith('/index.html'), `Missing SPA rewrite for ${path}`);
 }
 assert.ok((await readFile(resolve(output, 'static/index.html'), 'utf8')).includes('<div id="root">'));
-for (const path of ['/api/health', '/api/health/ready', '/api/auth/csrf', '/api/diaries/example/entries']) {
+for (const path of ['/api/health', '/api/health/ready', '/api/auth/csrf', '/api/diaries/example/entries',
+  '/api/diaries/example/entries/example/attachments/example/thumbnail']) {
   assert.ok(destination(path)?.startsWith('/api/dispatch?'), `Missing API rewrite for ${path}`);
 }
 
@@ -78,6 +79,29 @@ try {
   assert.equal(registration.status, 201);
   assert.equal((await request('/api/auth/me')).status, 200);
   assert.equal((await request('/api/diaries?limit=2')).status, 200);
+  const token = (await request('/api/auth/csrf')).body.csrfToken;
+  const account = registration.body.user.id, diary = randomUUID(), entry = randomUUID(), attachment = randomUUID();
+  const envelope = () => ({ encryptedPayload: randomBytes(64).toString('base64url'),
+    iv: randomBytes(12).toString('base64url'), encryptionVersion: 1 });
+  const headers = { 'Content-Type': 'application/json', 'X-CSRF-Token': token, 'X-Expected-Account': account };
+  const metadata = envelope();
+  assert.equal((await request('/api/diaries', { method: 'POST', headers,
+    body: JSON.stringify({ diaryId: diary, encryptedMetadata: metadata.encryptedPayload, iv: metadata.iv, encryptionVersion: 1 }) })).status, 201);
+  const path = '/api/diaries/' + diary + '/entries/' + entry + '/attachments';
+  const full = randomBytes(512), thumb = randomBytes(64), prefix = Buffer.alloc(4); prefix.writeUInt32BE(full.length);
+  const upload = await fetch(base + path, { method: 'POST', headers: {
+    ...headers, 'Content-Type': 'application/octet-stream', 'X-Forwarded-Proto': 'https',
+    Origin: 'https://diary.example.test', Cookie: cookie, 'X-Attachment-Id': attachment,
+    'X-Photo-IV': randomBytes(12).toString('base64url'), 'X-Thumbnail-IV': randomBytes(12).toString('base64url'),
+    'X-Encryption-Version': '1',
+  }, body: Buffer.concat([prefix, full, thumb]) });
+  assert.equal(upload.status, 201);
+  const download = await fetch(base + path + '/' + attachment + '/thumbnail', { headers: {
+    'X-Forwarded-Proto': 'https', Origin: 'https://diary.example.test', Cookie: cookie,
+  } });
+  assert.equal(download.status, 200); assert.deepEqual(Buffer.from(await download.arrayBuffer()), thumb);
+  assert.equal((await request('/api/diaries/' + diary + '/entries', { method: 'POST', headers,
+    body: JSON.stringify({ entryId: entry, ...envelope(), attachmentIds: [attachment] }) })).status, 201);
   console.info('Vercel build routes and bundled API passed isolated checks.');
 } finally {
   if (server) await new Promise((done) => server.close(done));

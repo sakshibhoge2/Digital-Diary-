@@ -8,6 +8,7 @@ const entrySchema = new mongoose.Schema({
   iv: { type: String, required: true },
   encryptionVersion: { type: Number, required: true, enum: [1] },
   revision: { type: Number, required: true, min: 1 },
+  attachmentIds: { type: [String], default: undefined },
 }, { timestamps: true, strict: "throw", autoIndex: false, autoCreate: false, versionKey: false });
 entrySchema.index({ ownerId: 1, diaryId: 1, entryId: 1 }, { unique: true });
 entrySchema.index({ ownerId: 1, diaryId: 1, _id: -1 });

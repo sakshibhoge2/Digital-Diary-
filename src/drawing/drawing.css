@@ -36,6 +36,7 @@
   background: #f4dfba; color: #633c22; font-size: 14px; pointer-events: none; }
 @media (max-width: 740px) {
   .drawing-toolbar { gap: 4px; padding: 4px; }
+  .drawing-modes { flex-wrap: wrap; justify-content: center; }
   .drawing-toolbar button { min-height: 42px; padding: 4px 7px; }
   .drawing-tools { gap: 2px; padding-left: 4px; }
   .brush-popover { position: fixed; left: 50%; right: auto; top: auto; transform: translateX(-50%); }

@@ -2,7 +2,7 @@ import type { Editor } from '@tiptap/core';
 import { PAGE_HEIGHT, PAGE_WIDTH, type DrawingStroke, type PageAnchor, type ProjectedStroke } from './drawing.types';
 
 export type PaperLayout = { step: number; margin: number; pageWidth: number; height: number };
-function caret(editor: Editor, position: number, layout: PaperLayout) {
+export function caret(editor: Editor, position: number, layout: PaperLayout) {
   const rect = editor.view.dom.getBoundingClientRect();
   const r = editor.view.coordsAtPos(Math.max(1, Math.min(position, editor.state.doc.content.size - 1)));
   const column = Math.max(0, Math.floor((r.left - rect.left + 2) / layout.step));

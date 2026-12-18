@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Pencil, Redo2, Trash2, Type, Undo2, ChevronDown } from 'lucide-react';
+import { Pencil, Redo2, Trash2, Type, Undo2, ChevronDown, Images, PanelsTopLeft, CalendarDays, BookMarked } from 'lucide-react';
 import { renderStroke } from './StrokeRenderer';
 import { inkPalette, markerPalette, type ActiveTool, type Brush } from './drawing.types';
 
@@ -36,8 +36,10 @@ function Preview({ brush }: { brush: Brush }) {
   }, [brush]);
   return <canvas ref={canvas} width={240} height={44} className="brush-preview" aria-label="Brush preview" />;
 }
-export function DrawingToolbar({ mode, setMode, brush, setBrush, canUndo, canRedo, undo, redo, pages, clearPage, disabled }: {
-  mode: 'type' | 'draw'; setMode: (mode: 'type' | 'draw') => void; brush: Brush; setBrush: (b: Brush) => void;
+export type WritingMode = 'type' | 'draw' | 'photo' | 'decorate';
+export function DrawingToolbar({ mode, setMode, openStationery, stationeryOpen, openCalendar, openDetails, openMemories, brush, setBrush, canUndo, canRedo, undo, redo, pages, clearPage, disabled }: {
+  mode: WritingMode; setMode: (mode: WritingMode) => void; openStationery: () => void; stationeryOpen: boolean; brush: Brush; setBrush: (b: Brush) => void;
+  openCalendar: () => void; openDetails: () => void; openMemories: () => void;
   canUndo: boolean; canRedo: boolean; undo: () => void; redo: () => void; pages: number[];
   clearPage: (page: number) => void; disabled: boolean;
 }) {
@@ -63,6 +65,12 @@ export function DrawingToolbar({ mode, setMode, brush, setBrush, canUndo, canRed
     <div className="drawing-modes">
       <button type="button" aria-pressed={mode === 'type'} disabled={disabled} onClick={() => { setMode('type'); setSettings(false); }}><Type size={17} /> Type</button>
       <button type="button" aria-pressed={mode === 'draw'} disabled={disabled} onClick={() => setMode('draw')}><Pencil size={17} /> Draw</button>
+      <button type="button" aria-pressed={mode === 'photo'} disabled={disabled} onClick={() => setMode('photo')}><Images size={17} /> Photos</button>
+      <button type="button" aria-pressed={mode === 'decorate'} aria-haspopup="dialog" aria-expanded={stationeryOpen}
+        disabled={disabled} onClick={openStationery}><PanelsTopLeft size={17} /> Stationery</button>
+      <button type="button" disabled={disabled} onClick={openCalendar}><CalendarDays size={17} /> Calendar</button>
+      <button type="button" disabled={disabled} onClick={openDetails}><BookMarked size={17} /> Memory details</button>
+      <button type="button" disabled={disabled} onClick={openMemories}>Memories &amp; index</button>
     </div>
     {mode === 'draw' && <>
       <div className="drawing-tools">

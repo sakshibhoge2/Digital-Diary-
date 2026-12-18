@@ -21,7 +21,10 @@ let shelfUnavailable = true;
 const apiResults = [];
 const writeRevisions = [];
 const drawingOnly = process.env.TEST_DRAWING_ONLY === '1' || process.argv.includes('--drawing');
-const writingOnly = process.env.TEST_WRITING_ONLY === '1' || drawingOnly;
+const photosOnly = process.argv.includes('--photos');
+const studioOnly = process.argv.includes('--studio');
+const memoryOnly = process.argv.includes('--memories');
+const writingOnly = process.env.TEST_WRITING_ONLY === '1' || drawingOnly || photosOnly || studioOnly || memoryOnly;
 let step = 'starting isolated services';
 try {
   const port = await freePort();
@@ -91,9 +94,12 @@ try {
   browser = await chromium.launch({ channel: 'chrome', headless: true,
     args: ['--enable-webgl', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
   const context = await browser.newContext();
+  // Long vault and bookshelf runs can otherwise drop the GSAP resource timing
+  // entry used by the page-turn inspection below.
+  await context.addInitScript(() => performance.setResourceTimingBufferSize(5000));
   const [name, ...value] = cookie.split('=');
   await context.addCookies([{ name, value: value.join('='), domain: '127.0.0.1', path: '/', httpOnly: true, sameSite: 'Lax' }]);
-  const bodies = [], urls = [];
+  const bodies = [], urls = [], photoUploads = [];
   let unexpected = false;
   await context.route('**/*', async (route) => {
     const url = new URL(route.request().url());
@@ -116,6 +122,9 @@ try {
     }
     const body = route.request().postData();
     if (body) bodies.push(body);
+    if (route.request().method() === 'POST' && /\/entries\/[^/]+\/attachments$/.test(url.pathname)) {
+      const bytes = route.request().postDataBuffer(); if (bytes) photoUploads.push(bytes);
+    }
     await route.continue();
   });
   page = await context.newPage();
@@ -297,6 +306,386 @@ try {
   await page.getByLabel('Entry title').waitFor({ timeout: 30000 });
   if (await page.locator('.writing-stage--fallback').count() || await Entry.countDocuments() !== 0) throw new Error();
   await page.screenshot({ path: resultsDir + '/diary-open.png' });
+  if (memoryOnly) {
+    step = 'testing calendar, memories and private search';
+    const { verifyMemories } = await import('./browser-memories.mjs');
+    await verifyMemories({ page, context, Entry, diaryId, first, resultsDir, bodies, urls, secrets,
+      setStep: (value) => { step = value; } });
+  } else if (studioOnly) {
+    step = 'checking the complete local stationery catalog';
+    await page.setViewportSize({ width: 1536, height: 864 });
+    await page.getByLabel('Entry title').fill('Synthetic stationery journal');
+    await page.locator('.tiptap').click();
+    await page.keyboard.insertText('A quiet afternoon in the garden.');
+    await page.getByRole('button', { name: 'Stationery', exact: true }).click();
+    await page.waitForFunction(() => {
+      const images = [...document.querySelectorAll('.stationery-tile img')];
+      return images.length === 48 && images.every((image) => image.complete && image.naturalWidth > 0);
+    });
+    const assetRequests = () => urls.filter((url) => /\/assets\/decorations\/.*\.png(?:\?|$)/.test(url)).length;
+    const loadedRequests = assetRequests();
+    if (loadedRequests < 48) throw new Error('Complete catalog was not requested');
+    await page.screenshot({ path: resultsDir + '/studio-desktop.png' });
+    await page.locator('.stationery-tile').first().focus();
+    await page.keyboard.press('ArrowRight');
+    if (!await page.locator('.stationery-tile').nth(1).evaluate((el) => el === document.activeElement)) throw new Error('Tray keyboard navigation failed');
+    await page.keyboard.press('Escape');
+    await page.getByRole('dialog', { name: 'Stationery' }).waitFor({ state: 'hidden' });
+    await page.getByRole('button', { name: 'Stationery', exact: true }).click();
+    await page.getByLabel('Search stationery').fill('lavender');
+    if (await page.locator('.stationery-tile').count() !== 2) throw new Error('Search failed');
+    await page.getByLabel('Search stationery').fill('no such stationery');
+    await page.getByText('No matching stationery.').waitFor();
+    await page.getByLabel('Search stationery').fill('');
+    await page.getByLabel('Stationery collection').selectOption('0');
+    const collectionCount = await page.getByLabel('Stationery collection').locator('option').count() - 1;
+    if (collectionCount !== 12) throw new Error('Collection navigation missing');
+    for (let i = 0; i < collectionCount; i++) {
+      if (i) await page.getByLabel('Stationery collection').selectOption(String(i));
+      if (await page.locator('.stationery-tile').count() !== 4) throw new Error('Collection missing pieces');
+      if (i === 5) {
+        const paper = await page.locator('.writing-paper').boundingBox();
+        await page.locator('.stationery-tile').first().dragTo(page.locator('.writing-paper'),
+          { targetPosition: { x: paper.width * .8, y: paper.height * .78 } });
+      } else {
+        await page.locator('.stationery-tile').first().click();
+        const leaf = await page.locator('.writing-leaf').nth(i % 2).boundingBox();
+        const row = Math.floor(i / 2) % 3, side = Math.floor(i / 6) % 2;
+        await page.mouse.click(leaf.x + leaf.width * (side ? .73 : .27), leaf.y + leaf.height * (.45 + row * .17));
+      }
+      await page.waitForFunction((n) => document.querySelectorAll('.decoration-item').length === n, i + 1);
+      if (i === 3) {
+        await page.getByRole('button', { name: 'Type', exact: true }).click();
+        await page.keyboard.press('Control+s'); await page.getByText('Saved', { exact: true }).waitFor();
+        await page.screenshot({ path: resultsDir + '/studio-spread.png' });
+      }
+      if (i < collectionCount - 1) await page.getByRole('button', { name: 'Stationery', exact: true }).click();
+    }
+    if (assetRequests() !== loadedRequests) throw new Error('Selection caused additional asset requests');
+    step = 'checking sticker transforms and mixed layers';
+    const sticker = page.locator('.decoration-item').last();
+    const initialX = await sticker.getAttribute('data-item-x');
+    await sticker.focus(); await page.keyboard.press('Shift+ArrowRight');
+    if (await sticker.getAttribute('data-item-x') === initialX) throw new Error('Keyboard move failed');
+    await page.getByRole('button', { name: 'Flip horizontally' }).click();
+    await page.getByRole('button', { name: 'Flip vertically' }).click();
+    await page.getByLabel('Sticker opacity').fill('65');
+    await page.getByRole('button', { name: 'Lock', exact: true }).click();
+    if (await sticker.locator('[data-handle]').count()) throw new Error('Locked sticker remains transformable');
+    await page.getByRole('button', { name: 'Unlock', exact: true }).click();
+    await page.getByRole('button', { name: 'Duplicate', exact: true }).click();
+    await page.waitForFunction(() => document.querySelectorAll('.decoration-item').length === 13);
+    await page.getByRole('button', { name: 'Undo scrapbook change' }).click();
+    await page.waitForFunction(() => document.querySelectorAll('.decoration-item').length === 12);
+    await page.getByRole('button', { name: 'Redo scrapbook change' }).click();
+    await page.waitForFunction(() => document.querySelectorAll('.decoration-item').length === 13);
+    await page.getByRole('button', { name: 'Remove', exact: true }).click();
+    await page.getByRole('button', { name: 'Photos', exact: true }).click();
+    const png = await page.evaluate(() => {
+      const c = document.createElement('canvas'); c.width = 120; c.height = 100;
+      const x = c.getContext('2d'); x.fillStyle = '#a2b28c'; x.fillRect(0, 0, 120, 100);
+      x.fillStyle = '#e1af7c'; x.fillRect(25, 20, 70, 50);
+      return c.toDataURL('image/png').split(',')[1];
+    });
+    await page.locator('input[type=file]').first().setInputFiles({ name: 'synthetic.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') });
+    await page.locator('.photo-art').waitFor();
+    await page.getByRole('button', { name: 'Stationery', exact: true }).click();
+    await page.getByLabel('Search stationery').fill('daisy');
+    await page.locator('.stationery-tile').click();
+    const right = await page.locator('.writing-leaf').last().boundingBox();
+    await page.mouse.click(right.x + right.width * .52, right.y + right.height * .48);
+    await page.waitForFunction(() => document.querySelectorAll('.decoration-item').length === 13);
+    const stickerOnRight = page.locator('.decoration-item').last();
+    await stickerOnRight.click();
+    const resize = stickerOnRight.locator('[data-handle=resize]').last();
+    let handleBox = await resize.boundingBox(), widthBefore = Number(await stickerOnRight.getAttribute('data-item-width'));
+    await page.mouse.move(handleBox.x + handleBox.width / 2, handleBox.y + handleBox.height / 2); await page.mouse.down();
+    await page.mouse.move(handleBox.x + handleBox.width / 2 + 10, handleBox.y + handleBox.height / 2 + 10, { steps: 5 }); await page.mouse.up();
+    if (Number(await stickerOnRight.getAttribute('data-item-width')) <= widthBefore) throw new Error('Sticker resize failed');
+    handleBox = await stickerOnRight.locator('[data-handle=rotate]').boundingBox();
+    await page.mouse.move(handleBox.x + handleBox.width / 2, handleBox.y + handleBox.height / 2); await page.mouse.down();
+    await page.mouse.move(handleBox.x + handleBox.width / 2 + 24, handleBox.y + handleBox.height / 2, { steps: 5 }); await page.mouse.up();
+    if (Math.abs(Number(await stickerOnRight.getAttribute('data-item-rotation'))) < 1) throw new Error('Sticker rotation failed');
+    await page.getByRole('button', { name: 'Backward', exact: true }).click();
+    await page.getByRole('button', { name: 'Draw', exact: true }).click();
+    const leaf = await page.locator('.writing-leaf').first().boundingBox();
+    await page.mouse.move(leaf.x + leaf.width * .2, leaf.y + leaf.height * .75);
+    await page.mouse.down(); await page.mouse.move(leaf.x + leaf.width * .45, leaf.y + leaf.height * .78, { steps: 10 }); await page.mouse.up();
+    await page.keyboard.press('Control+s'); await page.getByText('Saved', { exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Type', exact: true }).click();
+    const stored = await Entry.findOne({ diaryId }).lean();
+    if (!stored || JSON.stringify(stored).includes('pressed-flowers/') || bodies.some((b) => b.includes('Synthetic stationery journal'))) {
+      throw new Error('Stationery was not saved privately');
+    }
+    step = 'resolving a synthetic stationery conflict';
+    await Entry.updateOne({ _id: stored._id }, { $inc: { revision: 1 } });
+    await page.getByRole('button', { name: 'Stationery', exact: true }).click();
+    await page.getByRole('button', { name: 'Close stationery drawer' }).click();
+    await page.locator('.decoration-item').last().click();
+    await page.getByRole('button', { name: 'Flip horizontally' }).click();
+    await page.keyboard.press('Control+s');
+    await page.getByText('A newer version exists. Your writing is kept locally.').waitFor();
+    await page.getByRole('button', { name: 'Keep my version' }).click();
+    await page.getByText('Saved', { exact: true }).waitFor();
+    step = 'checking turns and mobile stationery';
+    await page.evaluate(() => {
+      window.__stickerSnapshots = 0;
+      const original = CanvasRenderingContext2D.prototype.drawImage;
+      window.__restoreStickerDraw = () => { CanvasRenderingContext2D.prototype.drawImage = original; };
+      CanvasRenderingContext2D.prototype.drawImage = function (source, ...args) {
+        if (source instanceof HTMLImageElement && source.classList.contains('decoration-art')) window.__stickerSnapshots++;
+        return original.call(this, source, ...args);
+      };
+    });
+    await page.evaluate(async () => {
+      const source = performance.getEntriesByType('resource').find((entry) => /\/deps\/gsap\.js(?:\?|$)/.test(entry.name))?.name;
+      if (!source) throw new Error('GSAP module unavailable');
+      const { gsap } = await import(source), original = gsap.to;
+      gsap.to = function (...args) {
+        const tween = original.apply(gsap, args);
+        if (args[1]?.duration === 1.05) {
+          tween.pause().progress(.52); window.__studioTurn = { tween, gsap, original };
+        }
+        return tween;
+      };
+    });
+    await page.getByRole('button', { name: 'Draw', exact: true }).click();
+    await page.getByRole('button', { name: 'Next pages' }).click();
+    await page.waitForFunction(() => !!window.__studioTurn);
+    await page.evaluate(() => { window.__studioTurn.tween.progress(.40); });
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    await page.screenshot({ path: resultsDir + '/studio-page-turn.png' });
+    await page.evaluate(() => {
+      const { tween, gsap, original } = window.__studioTurn;
+      gsap.to = original; tween.play(); delete window.__studioTurn;
+    });
+    await page.locator('.writing-turn:not(.writing-turn--idle)').waitFor({ state: 'hidden' });
+    await page.getByRole('button', { name: 'Previous pages' }).click();
+    await page.locator('.writing-turn:not(.writing-turn--idle)').waitFor({ state: 'hidden' });
+    if (!await page.evaluate(() => { window.__restoreStickerDraw(); return window.__stickerSnapshots; })) throw new Error('Stickers missing from turns');
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    await page.getByRole('button', { name: 'Next pages' }).click();
+    if (await page.locator('.writing-turn:not(.writing-turn--idle)').count()) throw new Error('Reduced motion still animated');
+    await page.getByRole('button', { name: 'Previous pages' }).click();
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    const originalPosition = await page.locator('.decoration-item').first().evaluate((el) =>
+      [Number(el.dataset.itemX), Number(el.dataset.itemY)]);
+    await page.setViewportSize({ width: 360, height: 800 });
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    const resizedPosition = await page.locator('.decoration-item').first().evaluate((el) =>
+      [Number(el.dataset.itemX), Number(el.dataset.itemY)]);
+    if (originalPosition.some((v, i) => Math.abs(v - resizedPosition[i]) > 1) ||
+      !await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)) throw new Error('Responsive anchor moved');
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.getByRole('button', { name: 'Stationery', exact: true }).click();
+    await page.getByRole('dialog', { name: 'Stationery' }).waitFor();
+    await page.screenshot({ path: resultsDir + '/studio-mobile.png' });
+    const mobileFits = await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth &&
+      document.querySelector('.stationery-drawer').getBoundingClientRect().bottom <= innerHeight + 1);
+    if (!mobileFits) throw new Error('Mobile sheet overflow');
+    await page.getByLabel('Stationery collection').selectOption('11');
+    await page.locator('.stationery-tile').first().click();
+    await page.getByRole('button', { name: 'Place at center' }).click();
+    await page.keyboard.press('Control+s'); await page.getByText('Saved', { exact: true }).waitFor();
+    step = 'recovering encrypted stickers after locking offline';
+    await context.setOffline(true);
+    await page.getByRole('button', { name: 'Flip horizontally' }).click();
+    await page.keyboard.press('Control+s'); await page.getByText('Offline', { exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Lock diary' }).click(); await page.waitForURL('**/vault/unlock');
+    if (await page.locator('.decoration-item').count()) throw new Error('Sticker remained after lock');
+    await context.setOffline(false);
+    await page.getByLabel('Diary passphrase', { exact: true }).fill(first);
+    await page.getByRole('button', { name: 'Unlock diary' }).click(); await page.waitForURL('**/diary/*');
+    await page.getByLabel('Entry title').waitFor();
+    if (await page.getByLabel('Recover local draft').count()) await page.getByLabel('Recover local draft').selectOption({ index: 1 });
+    await page.getByRole('button', { name: 'Stationery', exact: true }).click();
+    await page.getByRole('button', { name: 'Close stationery drawer' }).click();
+    await page.waitForFunction(() => document.querySelectorAll('.decoration-item').length > 0);
+    await page.keyboard.press('Control+s'); await page.getByText('Saved', { exact: true }).waitFor();
+    if (unexpected) throw new Error('Unexpected external request');
+    console.info('Isolated stationery catalog, transforms, turns, mobile and encrypted recovery passed.');
+  } else if (photosOnly) {
+    step = 'adding synthetic encrypted photographs';
+    await page.getByLabel('Entry title').fill('Synthetic scrapbook');
+    await page.locator('.tiptap').click();
+    await page.keyboard.insertText('A garden memory. A photograph from a quiet afternoon.');
+    await page.keyboard.press('Control+s'); await page.getByText('Saved', { exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Photos', exact: true }).click();
+    const png = await page.evaluate(() => {
+      const c = document.createElement('canvas'); c.width = 1200; c.height = 800;
+      const x = c.getContext('2d'), g = x.createLinearGradient(0, 0, 0, 800);
+      g.addColorStop(0, '#edb997'); g.addColorStop(1, '#4d654b'); x.fillStyle = g; x.fillRect(0, 0, 1200, 800);
+      x.fillStyle = '#f8d184'; x.beginPath(); x.arc(850, 230, 90, 0, 2 * Math.PI); x.fill();
+      x.fillStyle = '#52694c'; x.beginPath(); x.moveTo(0, 630); x.lineTo(340, 330); x.lineTo(700, 650);
+      x.lineTo(1000, 420); x.lineTo(1200, 600); x.lineTo(1200, 800); x.lineTo(0, 800); x.fill();
+      return c.toDataURL('image/png').split(',')[1];
+    });
+    const image = { name: 'synthetic-garden.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') };
+    let failedUpload = false, allowUpload = false;
+    await context.route('**/api/diaries/*/entries/*/attachments', async (route) => {
+      if (route.request().method() === 'POST' && !allowUpload) {
+        failedUpload = true;
+        await route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: { code: 'DATABASE_UNAVAILABLE' } }) });
+      } else await route.fallback();
+    });
+    await page.locator('input[type=file]').first().setInputFiles(image);
+    await page.locator('.photo-art').first().waitFor();
+    await page.getByLabel('Caption', { exact: true }).fill('माझी आठवण 🌼');
+    await page.getByLabel('Frame', { exact: true }).selectOption('cream');
+    await page.getByLabel('Filter', { exact: true }).selectOption('vintage');
+    for (const frame of ['original', 'white', 'torn', 'rounded', 'gold', 'cream']) {
+      await page.getByLabel('Frame', { exact: true }).selectOption(frame);
+    }
+    for (const filter of ['original', 'warm', 'sepia', 'mono', 'faded', 'vintage']) {
+      await page.getByLabel('Filter', { exact: true }).selectOption(filter);
+    }
+    await page.getByText('Adjust photo', { exact: true }).click();
+    await page.getByLabel(/Crop left/).fill('10');
+    await page.getByLabel(/Brightness/).fill('110');
+    await page.keyboard.press('Control+s');
+    await page.getByText('Save failed', { exact: false }).waitFor();
+    if (!failedUpload) throw new Error('Interrupted upload was not exercised');
+    allowUpload = true;
+    await page.getByRole('button', { name: 'Retry', exact: true }).click();
+    await page.getByText('Saved', { exact: true }).waitFor();
+    const { Attachment } = await import('../src/models/attachment.model.ts');
+    const storedPhoto = await Attachment.findOne({ diaryId }).lean();
+    if (!storedPhoto || !storedPhoto.linked || Buffer.from(storedPhoto.encryptedData).subarray(0, 8).equals(image.buffer.subarray(0, 8)) ||
+      Buffer.from(storedPhoto.encryptedThumbnail).subarray(0, 4).equals(Buffer.from('RIFF')) || storedPhoto.iv === storedPhoto.thumbnailIv ||
+      !photoUploads.length || photoUploads.some((b) => b.includes(Buffer.from('RIFF')) || b.includes(image.buffer.subarray(0, 8)) ||
+        b.includes(Buffer.from('माझी आठवण'))) ||
+      JSON.stringify(storedPhoto).includes('synthetic-garden') || bodies.some((b) => b.includes('synthetic-garden.png'))) throw new Error('Encrypted photo storage failed');
+    step = 'moving and transforming photographs';
+    const item = page.locator('.photo-item').first();
+    const before = await item.getAttribute('data-photo-x');
+    let box = await item.boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2); await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2 + 18, box.y + box.height / 2 + 12, { steps: 8 }); await page.mouse.up();
+    if (await item.getAttribute('data-photo-x') === before) throw new Error('Photo drag failed');
+    await page.getByRole('button', { name: 'Lock', exact: true }).click();
+    if (await item.locator('[data-handle]').count()) throw new Error('Locked photo has transform handles');
+    await page.getByRole('button', { name: 'Unlock', exact: true }).click();
+    const widthBefore = Number(await item.getAttribute('data-photo-width'));
+    const handle = item.locator('[data-handle=resize]').last(); box = await handle.boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2); await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2 + 12, box.y + box.height / 2 + 12, { steps: 5 }); await page.mouse.up();
+    if (Number(await item.getAttribute('data-photo-width')) <= widthBefore) throw new Error('Photo resize failed');
+    const rotate = item.locator('[data-handle=rotate]'); box = await rotate.boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2); await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2 + 30, box.y + box.height / 2 + 6, { steps: 5 }); await page.mouse.up();
+    if (Math.abs(Number(await item.getAttribute('data-photo-rotation'))) < 1) throw new Error('Photo rotation failed');
+    await page.getByRole('button', { name: 'Duplicate', exact: true }).click();
+    if (await page.locator('.photo-item').count() !== 2) throw new Error('Duplicate missing');
+    await page.getByRole('button', { name: 'Undo photograph change' }).click();
+    if (await page.locator('.photo-item').count() !== 1) throw new Error('Undo failed');
+    await page.getByRole('button', { name: 'Redo photograph change' }).click();
+    if (await page.locator('.photo-item').count() !== 2) throw new Error('Redo failed');
+    await page.getByRole('button', { name: 'Remove', exact: true }).click();
+    await page.getByRole('button', { name: 'Type', exact: true }).click();
+    await page.keyboard.press('Control+s'); await page.getByText('Saved', { exact: true }).waitFor();
+    await page.locator('.photo-art').first().waitFor();
+    await page.screenshot({ path: resultsDir + '/scrapbook-desktop.png' });
+    step = 'checking photo page turns and responsive layout';
+    await page.getByRole('button', { name: 'Photos', exact: true }).click();
+    await page.getByRole('button', { name: 'Next pages' }).click();
+    await page.locator('.writing-turn:not(.writing-turn--idle)').waitFor({ state: 'hidden' });
+    await page.getByRole('button', { name: 'Previous pages' }).click();
+    await page.locator('.writing-turn:not(.writing-turn--idle)').waitFor({ state: 'hidden' });
+    await page.getByRole('button', { name: 'Type', exact: true }).click();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.locator('.photo-art').first().waitFor();
+    await page.screenshot({ path: resultsDir + '/scrapbook-mobile.png' });
+    const fits = await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+    if (!fits) throw new Error('Mobile horizontal overflow');
+    await page.evaluate(() => {
+      window.__photoSnapshots = 0;
+      const original = CanvasRenderingContext2D.prototype.drawImage;
+      window.__restorePhotoDrawImage = () => { CanvasRenderingContext2D.prototype.drawImage = original; };
+      CanvasRenderingContext2D.prototype.drawImage = function (source, ...args) {
+        if (source instanceof HTMLCanvasElement && source.classList.contains('photo-art')) window.__photoSnapshots++;
+        return original.call(this, source, ...args);
+      };
+    });
+    await page.getByRole('button', { name: 'Photos', exact: true }).click();
+    await page.evaluate(async () => {
+      const source = performance.getEntriesByType('resource').find((entry) => /\/deps\/gsap\.js(?:\?|$)/.test(entry.name))?.name;
+      if (!source) throw new Error('GSAP module unavailable');
+      const { gsap } = await import(source), original = gsap.to;
+      gsap.to = function (...args) {
+        const tween = original.apply(gsap, args);
+        if (args[1]?.duration === 1.05) {
+          tween.pause().progress(.32); window.__photoTurn = { tween, gsap, original };
+        }
+        return tween;
+      };
+    });
+    await page.getByRole('button', { name: 'Next pages' }).click();
+    await page.waitForFunction(() => !!window.__photoTurn);
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    await page.screenshot({ path: resultsDir + '/scrapbook-page-turn.png' });
+    await page.evaluate(() => {
+      const { tween, gsap, original } = window.__photoTurn;
+      gsap.to = original; tween.play(); delete window.__photoTurn;
+    });
+    await page.locator('.writing-turn:not(.writing-turn--idle)').waitFor({ state: 'hidden' });
+    await page.getByRole('button', { name: 'Previous pages' }).click();
+    await page.locator('.writing-turn:not(.writing-turn--idle)').waitFor({ state: 'hidden' });
+    if (!await page.evaluate(() => { window.__restorePhotoDrawImage(); return window.__photoSnapshots; })) throw new Error('Photo missing from turn snapshot');
+    step = 'checking touch photo transformations';
+    await page.locator('.photo-item').first().click();
+    const photo = page.locator('.photo-item').first(), touchBox = await photo.boundingBox();
+    const cdp = await context.newCDPSession(page);
+    const cx = touchBox.x + touchBox.width / 2, cy = touchBox.y + touchBox.height / 2;
+    const rotationBefore = Number(await photo.getAttribute('data-photo-rotation'));
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [
+      { x: cx - 25, y: cy, id: 1 }, { x: cx + 25, y: cy, id: 2 }] });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [
+      { x: cx - 28, y: cy - 8, id: 1 }, { x: cx + 28, y: cy + 8, id: 2 }] });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await cdp.detach();
+    if (Math.abs(Number(await photo.getAttribute('data-photo-rotation')) - rotationBefore) < 1) throw new Error('Touch rotation failed');
+    step = 'recovering an offline photo and caption';
+    // Block uploads before inserting additional images, then take the browser offline.
+    await context.route('**/api/diaries/*/entries/*/attachments', async (route) => {
+      if (route.request().method() === 'POST') await route.fulfill({ status: 503, contentType: 'application/json',
+        body: JSON.stringify({ error: { code: 'DATABASE_UNAVAILABLE' } }) });
+      else await route.fallback();
+    });
+    await page.locator('input[type=file]').first().setInputFiles({ name: 'invalid.png', mimeType: 'image/png', buffer: Buffer.from('not an image') });
+    await page.getByText('Choose a JPEG, PNG or WebP image.', { exact: true }).waitFor();
+    await page.locator('.writing-stage').evaluate((stage, encoded) => {
+      const bytes = Uint8Array.from(atob(encoded), (c) => c.charCodeAt(0));
+      const data = new DataTransfer(); data.items.add(new File([bytes], 'clipboard.png', { type: 'image/png' }));
+      stage.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+    }, png);
+    await page.waitForFunction(() => document.querySelectorAll('.photo-item').length === 2);
+    await page.locator('.writing-stage').evaluate((stage, encoded) => {
+      const bytes = Uint8Array.from(atob(encoded), (c) => c.charCodeAt(0)), data = new DataTransfer();
+      data.items.add(new File([bytes], 'drop.png', { type: 'image/png' }));
+      const r = stage.getBoundingClientRect();
+      stage.dispatchEvent(new DragEvent('drop', { dataTransfer: data, bubbles: true, cancelable: true,
+        clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 }));
+    }, png);
+    await page.waitForFunction(() => document.querySelectorAll('.photo-item').length === 3);
+    await context.setOffline(true);
+    await page.getByLabel('Caption', { exact: true }).fill('Offline memory 🌼');
+    await page.keyboard.press('Control+s'); await page.getByText('Offline', { exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Lock diary' }).click(); await page.waitForURL('**/vault/unlock');
+    if (await page.locator('.photo-art').count()) throw new Error('Photo remained after lock');
+    await context.setOffline(false);
+    await context.unroute('**/api/diaries/*/entries/*/attachments');
+    await page.getByLabel('Diary passphrase', { exact: true }).fill(first);
+    await page.getByRole('button', { name: 'Unlock diary' }).click(); await page.waitForURL('**/diary/*');
+    await page.getByLabel('Entry title').waitFor();
+    if (await page.getByLabel('Recover local draft').count()) await page.getByLabel('Recover local draft').selectOption({ index: 1 });
+    await page.getByRole('button', { name: 'Photos', exact: true }).click();
+    await page.waitForFunction(() => document.querySelectorAll('.photo-item').length === 3);
+    await page.keyboard.press('Control+s'); await page.getByText('Saved', { exact: true }).waitFor();
+    if (await Attachment.countDocuments({ diaryId, linked: true }) !== 3) throw new Error('Offline uploads were not restored');
+    if (unexpected) throw new Error('Unexpected external request');
+    console.info('Isolated scrapbook browser checks passed.');
+  } else {
   if (drawingOnly) {
     step = 'drawing on the isolated writing surface';
     await page.getByLabel('Entry title').fill('Garden notes');
@@ -759,6 +1148,7 @@ try {
   await page.goto(origin + '/bookshelf');
   await page.waitForURL('**/login');
   console.info('Isolated browser vault and bookshelf flows, responsive geometry, encrypted storage and logout passed.');
+  }
   }
   }
 } catch (error) {

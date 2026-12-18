@@ -3,6 +3,7 @@ import { entryService } from '../services/entryService';
 import { drafts } from './drafts';
 import { openEntry, sealEntry, validEntry, type EntryDocument, type EncryptedEntry } from './entry';
 import type { Ciphertext } from '../crypto/crypto.types';
+import { PhotoStore } from '../photos/PhotoStore';
 
 export type SaveState = 'saved' | 'dirty' | 'saving' | 'offline' | 'failed' | 'conflict';
 type Pending = { version: number; document: EntryDocument; cipher: Ciphertext };
@@ -24,7 +25,11 @@ export class EntrySaver {
   private localOK = true;
   private problem: 'size' | 'format' | null = null;
   private draftId = crypto.randomUUID();
-  constructor(options: Options) { this.options = options; }
+  readonly photos: PhotoStore;
+  constructor(options: Options) {
+    this.options = options;
+    this.photos = new PhotoStore(options.key, { account: options.account, diary: options.diary, entry: options.entry });
+  }
   subscribe = (listener: () => void) => { this.listeners.add(listener); return () => { this.listeners.delete(listener); }; };
   snapshot = () => this.state;
   draftSnapshot = () => this.localOK;
@@ -98,11 +103,13 @@ export class EntrySaver {
       }
       if (this.controller.signal.aborted) return false;
       const pending = this.pending;
+      const attachmentIds = pending.document.photos ? [...new Set(pending.document.photos.items.map((p) => p.attachmentId))] : undefined;
+      if (attachmentIds?.length) await this.photos.ensureUploaded(attachmentIds);
       let row: EncryptedEntry;
       try {
         row = (this.options.revision === 0
-          ? await entryService.create(account, diary, entry, pending.cipher, this.controller.signal)
-          : await entryService.update(account, diary, entry, this.options.revision, pending.cipher, this.controller.signal)).entry;
+          ? await entryService.create(account, diary, entry, pending.cipher, this.controller.signal, attachmentIds)
+          : await entryService.update(account, diary, entry, this.options.revision, pending.cipher, this.controller.signal, attachmentIds)).entry;
       } catch (error) {
         if (!(error instanceof ApiError) || !['ENTRY_EXISTS', 'REVISION_CONFLICT'].includes(error.code)) throw error;
         const remote = (await entryService.get(diary, entry, this.controller.signal)).entry;
@@ -121,6 +128,7 @@ export class EntrySaver {
       this.options.revision = row.revision;
       this.savedVersion = pending.version;
       this.pending = null;
+      if (attachmentIds?.length) await this.photos.confirmed(attachmentIds);
       this.options.onSaved?.(pending.document, row.revision);
       if (!this.dirty) {
         await this.draftQueue;
@@ -170,6 +178,7 @@ export class EntrySaver {
   dispose() {
     clearTimeout(this.timer);
     this.controller.abort();
+    this.photos.dispose();
     this.listeners.clear();
     // Already queued local writes may finish, but only ciphertext is stored.
   }

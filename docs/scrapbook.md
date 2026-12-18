@@ -1,0 +1,13 @@
+# Photographs and scrapbook
+
+Choose **Photos** in the writing toolbar, then **Add photograph** or **Camera**. JPEG, PNG and WebP files can also be dropped onto the paper or pasted from the clipboard. Select a photograph to move it, resize its corners, rotate it or edit its frame, crop, filter and caption. The toolbar provides layer ordering, locking, duplication, removal and undo/redo. Arrow keys move a focused photo, with Shift for larger steps. Touch users can drag, pinch and rotate with two fingers. Switch to Type or Draw to interact with the underlying writing or drawing.
+
+Image processing occurs in the browser. Source files are limited to 20 MiB, 40 megapixels and 24,000 pixels per side. Images are orientation-corrected and re-encoded without source metadata, with a maximum 1,920-pixel long edge. The browser prefers WebP at about 83% quality and reduces quality or size if needed. A thumbnail has a maximum 256-pixel long edge. Browsers without WebP encoding may produce PNG or JPEG.
+
+The optimized image and thumbnail are independently encrypted with AES-GCM and fresh IVs. Their authenticated context includes the account, diary, entry, attachment and purpose. The server receives binary ciphertext and operational identifiers. Source filenames, captions, transforms, filters and frames remain inside the encrypted entry. The separate `attachments` collection uses a scoped unique MongoDB ID and retains linked uploads across revisions and undo. Uploads are idempotent and are limited to roughly 3 MiB for the image and 128 KiB for the thumbnail, plus encryption and framing overhead.
+
+Pending uploads are held as ciphertext in IndexedDB on the current device. Entry references are saved after uploads complete. A failed upload or conflicting entry does not mark the entry saved. Offline recovery requires the same account, vault and device storage. Storage eviction, private browsing restrictions or a browser termination before the encrypted draft is written can still lose unsaved layout changes.
+
+An explicit abandonment request quarantines an unlinked upload. Linked uploads are retained, including after removal from a later revision. This protects pending revisions and undo. There is no automatic permanent garbage collection, so unused ciphertext can accumulate. A production retention policy and an operator-reviewed cleanup procedure are future work.
+
+Run `npm test`, `npm test --workspace backend`, and `npm run test:browser-photos --workspace backend` where the local Vite toolchain and Chrome are available. Browser screenshots are written to the ignored `test-results` directory.

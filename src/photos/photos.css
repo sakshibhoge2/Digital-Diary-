@@ -1,0 +1,41 @@
+.photo-page { position: absolute; top: 0; bottom: 0; pointer-events: none; }
+.photo-page--back { z-index: 1; }
+.photo-page--front { z-index: 3; }
+.writing-body-window, .writing-heading { z-index: 2; }
+.writing-paper--photos .writing-body-window, .writing-paper--photos .writing-heading { pointer-events: none; }
+.writing-paper--anchoring .photo-item { pointer-events: none !important; }
+.writing-paper--anchoring .writing-body-window { pointer-events: auto !important; }
+.photo-item { position: absolute; transform-origin: center; user-select: none; pointer-events: none; }
+.photo-item--active { pointer-events: auto; touch-action: none; cursor: grab; outline: none; }
+.photo-item--active:active { cursor: grabbing; }
+.photo-item:focus-visible { outline: 2px solid #92632c; }
+.photo-art { display: block; width: 100%; height: 100%; pointer-events: none; }
+.photo-outline { position: absolute; inset: 0; border: 2px solid #92632c; pointer-events: none; }
+.photo-handle { position: absolute; width: 22px; height: 22px; border-radius: 50%; background: #f8e7be;
+  border: 2px solid #81501f; transform: translate(-50%, -50%); touch-action: none; cursor: nwse-resize; }
+.photo-handle::after { content: ""; position: absolute; inset: -8px; }
+.photo-handle--tl { left: 0; top: 0; } .photo-handle--tr { left: 100%; top: 0; cursor: nesw-resize; }
+.photo-handle--bl { left: 0; top: 100%; cursor: nesw-resize; } .photo-handle--br { left: 100%; top: 100%; }
+.photo-handle--rotate { left: 50%; top: -24px; background: #91632e; cursor: grab; }
+.photo-error { position: absolute; inset: 0; display: grid; place-items: center; background: #ecd7ae; color: #663e24; }
+.photo-toolbar { flex: 0 0 auto; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 5px;
+  max-height: 27vh; overflow: auto; padding: 5px 10px; background: #f2e1c1; border-bottom: 1px solid #b48c56; z-index: 7; }
+.photo-toolbar--turning { visibility: hidden; pointer-events: none; }
+.photo-status { flex: 0 0 auto; padding: 3px 10px; text-align: center; background: #f2e1c1; color: #61452d; font-size: 15px; }
+.photo-toolbar button, .photo-toolbar select, .photo-toolbar input:not([type=range]) {
+  min-height: 34px; border: 1px solid #b08b58; border-radius: 5px; padding: 3px 7px;
+  background: #f7e8c9; color: #482d1c; font: 500 16px/1.1 "Cormorant Garamond", Georgia, serif; }
+.photo-toolbar button { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+.photo-toolbar button:disabled { opacity: .45; cursor: default; }
+.photo-settings, .photo-adjustments { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 5px; }
+.photo-settings label, .photo-toolbar > span { font-size: 16px; color: #482d1c; }
+.photo-settings details { position: relative; }
+.photo-settings summary { cursor: pointer; padding: 5px; }
+.photo-adjustments { padding: 4px; }
+.photo-range { display: inline-flex; flex-direction: column; min-width: 100px; }
+.photo-range input { accent-color: #80552d; width: 100%; }
+@media (max-width: 740px) {
+  .photo-toolbar { max-height: 23vh; justify-content: flex-start; }
+  .photo-settings, .photo-adjustments { justify-content: flex-start; }
+  .photo-handle { width: 28px; height: 28px; }
+}

@@ -5,6 +5,8 @@ import { Entry } from "../models/entry.model.js";
 import { diaryIdSchema } from "../validation/diary.schema.js";
 import { createEntrySchema, entryIdSchema, listEntriesSchema, updateEntrySchema } from "../validation/entry.schema.js";
 import { rateLimitStorage } from "../config/rate-limit-store.js";
+import { Attachment, attachmentKey } from "../models/attachment.model.js";
+import { attachmentRouter } from "./attachment.routes.js";
 
 const fail = (res: Response, status: number, code: string, message: string) => res.status(status).json({ error: { code, message } });
 const diaryIdOf = (req: Request) => (req.params as Record<string, string>).diaryId;
@@ -30,6 +32,15 @@ entryRouter.use(async (req, res, next) => {
   if (!await Diary.exists({ diaryId: diary.data, ownerId })) return fail(res, 404, "DIARY_NOT_FOUND", "Diary not found.");
   next();
 });
+entryRouter.use("/:entryId/attachments", attachmentRouter);
+// Once an upload is linked, retain it across revisions and undo. Linking before
+// the entry write also makes an interrupted write safe from concurrent cleanup.
+async function linkAttachments(owner: string, diary: string, entry: string, ids?: string[]) {
+  if (!ids?.length) return true;
+  const keys = ids.map((id) => attachmentKey(owner, diary, entry, id));
+  const result = await Attachment.updateMany({ _id: { $in: keys } }, { $set: { linked: true }, $unset: { abandonedAt: 1 } });
+  return result.matchedCount === keys.length;
+}
 entryRouter.get("/", async (req, res) => {
   const query = listEntriesSchema.safeParse(req.query);
   if (!query.success) return fail(res, 400, "INVALID_QUERY", "Invalid entry request.");
@@ -43,6 +54,9 @@ entryRouter.get("/", async (req, res) => {
 entryRouter.post("/", async (req, res) => {
   const body = createEntrySchema.safeParse(req.body);
   if (!body.success) return fail(res, 400, "INVALID_ENTRY", "Invalid encrypted entry.");
+  if (!await linkAttachments(req.session.auth!.userId, diaryIdOf(req), body.data.entryId, body.data.attachmentIds)) {
+    return fail(res, 409, "ATTACHMENT_MISSING", "An attachment has not finished uploading.");
+  }
   try {
     const entry = await Entry.create({ ...body.data, ownerId: req.session.auth!.userId, diaryId: diaryIdOf(req), revision: 1 });
     return res.status(201).json({ entry: publicEntry(entry) });
@@ -66,6 +80,9 @@ entryRouter.patch("/:entryId", async (req, res) => {
   if (!id.success || !body.success) return fail(res, 400, "INVALID_ENTRY", "Invalid encrypted entry.");
   const scope = { ownerId: req.session.auth!.userId, diaryId: diaryIdOf(req), entryId: id.data };
   const { expectedRevision, ...fields } = body.data;
+  if (!await linkAttachments(scope.ownerId, scope.diaryId, scope.entryId, fields.attachmentIds)) {
+    return fail(res, 409, "ATTACHMENT_MISSING", "An attachment has not finished uploading.");
+  }
   const entry = await Entry.findOneAndUpdate({ ...scope, revision: expectedRevision },
     { $set: fields, $inc: { revision: 1 } }, { returnDocument: "after", runValidators: true }).lean();
   if (!entry) {

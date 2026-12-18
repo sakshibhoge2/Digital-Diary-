@@ -6,7 +6,8 @@ import { useVault } from '../hooks/useVault';
 import { entryService } from '../services/entryService';
 import type { CoverId } from '../bookshelf/covers';
 import { EntrySaver, type SaveState } from './EntrySaver';
-import { displayDate, hasWriting, newEntry, openEntry, type EntryDocument } from './entry';
+import { displayDate, hasWriting, localDate, newEntry, openEntry, type EntryDocument } from './entry';
+import type { MemoryJump, MemoryNavigation, MemoryView } from '../memories/navigation';
 import { drafts, type RecoveredDraft } from './drafts';
 import { WritingSurface } from './WritingSurface';
 import './writing.css';
@@ -32,6 +33,10 @@ export function WritingDesk({ diaryId, cover, coverTitle }: { diaryId: string; c
   const [items, setItems] = useState<Item[]>([]);
   const [recovered, setRecovered] = useState<RecoveredDraft[]>([]);
   const [selected, setSelected] = useState<Selection | null>(null);
+  const [view, setView] = useState<MemoryView>('writing');
+  const [memoryDate, setMemoryDate] = useState(() => localDate());
+  const [jump, setJump] = useState<MemoryJump | null>(null);
+  const jumpNumber = useRef(0);
   const [loading, setLoading] = useState(true);
   const [warning, setWarning] = useState('');
   const [reload, setReload] = useState(0);
@@ -156,7 +161,23 @@ export function WritingDesk({ diaryId, cover, coverTitle }: { diaryId: string; c
   }
   function selectItem(id: string) {
     const item = items.find((entry) => entry.id === id);
-    if (item?.document) void request(() => setSelected({ ...item, document: item.document! }));
+    if (item?.document) void request(() => { setSelected({ ...item, document: item.document! }); setView('writing'); setJump(null); });
+  }
+  function openMemory(id: string, bookmark?: string) {
+    const go = () => {
+      if (id !== selected?.id) {
+        const item = items.find((e) => e.id === id);
+        if (!item?.document) return;
+        setSelected({ ...item, document: item.document });
+      }
+      setJump(bookmark ? { bookmark, nonce: ++jumpNumber.current } : null);
+      setView('writing');
+    };
+    if (id === selected?.id) go(); else void request(go);
+  }
+  function newMemory(date: string) {
+    void request(() => { setSelected({ id: crypto.randomUUID(), revision: 0, document: newEntry(date) });
+      setJump(null); setView('writing'); });
   }
   function recover(draft: RecoveredDraft) {
     const remote = items.find((item) => item.id === draft.entry);
@@ -200,7 +221,7 @@ export function WritingDesk({ diaryId, cover, coverTitle }: { diaryId: string; c
       <Link to="/bookshelf"><ArrowLeft size={17} /> Bookshelf</Link>
       <div className="writing-diary-name">{coverTitle}</div>
       <div className="writing-header-actions">
-        <button type="button" onClick={() => void request(() => setSelected({ id: crypto.randomUUID(), revision: 0, document: newEntry() }))}><Plus size={17} /> New entry</button>
+        <button type="button" onClick={() => newMemory(localDate())}><Plus size={17} /> New entry</button>
         <label><span className="sr-only">Previous entries by date</span>
           <select aria-label="Previous entries by date" value={selected && items.some((item) => item.id === selected.id) ? selected.id : ''}
             onChange={(e) => selectItem(e.target.value)}>
@@ -230,6 +251,8 @@ export function WritingDesk({ diaryId, cover, coverTitle }: { diaryId: string; c
       : selected && key && user && <EntryEditor key={selected.id + ':' + (selected.draft?.draft || '')}
         selection={selected} vaultKey={key} account={user.id} diary={diaryId} cover={cover} coverTitle={coverTitle}
         registerSaver={registerSaver} onSaved={onSaved}
+        navigation={{ view, date: memoryDate, entries: items, currentId: selected.id, jump, vaultKey: key,
+          account: user.id, diary: diaryId, onView: setView, onDate: setMemoryDate, onOpen: openMemory, onNew: newMemory }}
         onRecovered={() => setRecovered((old) => old.filter((d) => d.draft !== selected.draft?.draft))} />}
     {(leave || busy) && <div className="writing-modal-backdrop">
       <div className="writing-confirm" role="alertdialog" aria-modal="true" aria-label="Unsaved writing">
@@ -244,10 +267,11 @@ export function WritingDesk({ diaryId, cover, coverTitle }: { diaryId: string; c
   </main>;
 }
 
-function EntryEditor({ selection, vaultKey, account, diary, cover, coverTitle, registerSaver, onSaved, onRecovered }: {
+function EntryEditor({ selection, vaultKey, account, diary, cover, coverTitle, registerSaver, onSaved, onRecovered, navigation }: {
   selection: Selection; vaultKey: CryptoKey; account: string; diary: string; cover: CoverId; coverTitle: string;
   registerSaver: (s: EntrySaver | null) => void; onSaved: (id: string, d: EntryDocument, revision: number) => void;
   onRecovered: () => void;
+  navigation: MemoryNavigation;
 }) {
   const initial = useRef(selection);
   const savedRef = useRef(onSaved); savedRef.current = onSaved;
@@ -262,10 +286,10 @@ function EntryEditor({ selection, vaultKey, account, diary, cover, coverTitle, r
     return () => { registerSaver(null); s.dispose(); };
   }, [vaultKey, account, diary, registerSaver]);
   return saver && <ActiveEditor saver={saver} initial={initial.current.document} cover={cover} coverTitle={coverTitle}
-    existing={initial.current.revision > 0 || !!initial.current.draft} />;
+    existing={initial.current.revision > 0 || !!initial.current.draft} navigation={navigation} />;
 }
-function ActiveEditor({ saver, initial, cover, coverTitle, existing }: {
-  saver: EntrySaver; initial: EntryDocument; cover: CoverId; coverTitle: string; existing: boolean;
+function ActiveEditor({ saver, initial, cover, coverTitle, existing, navigation }: {
+  saver: EntrySaver; initial: EntryDocument; cover: CoverId; coverTitle: string; existing: boolean; navigation: MemoryNavigation;
 }) {
   const state = useSyncExternalStore(saver.subscribe, saver.snapshot);
   const localOK = useSyncExternalStore(saver.subscribe, saver.draftSnapshot);
@@ -314,7 +338,8 @@ function ActiveEditor({ saver, initial, cover, coverTitle, existing }: {
         <button onClick={() => setConfirmServer(false)}>Cancel</button></span>}
       {resolutionError && <span>Unable to load the server version.</span>}
     </div>}
-    <WritingSurface key={generation} initial={document} cover={cover} coverTitle={coverTitle} onEditor={onEditor}
+    <WritingSurface key={generation} initial={document} cover={cover} coverTitle={coverTitle} onEditor={onEditor} photoStore={saver.photos}
+      navigation={navigation}
       disabled={resolving} onChange={(doc) => {
         if (hasWriting(doc)) written.current = true;
         if (written.current) saver.change(doc);
