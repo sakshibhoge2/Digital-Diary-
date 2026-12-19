@@ -13,6 +13,9 @@ import { requireCsrf } from "./middleware/csrf.js";
 import { healthRouter } from "./routes/health.js";
 import { vaultRouter } from "./routes/vault.routes.js";
 import { diaryRouter } from "./routes/diary.routes.js";
+import { restoreRouter } from "./routes/restore.routes.js";
+import { accountRouter } from "./routes/account.routes.js";
+import { accountWriteLease } from "./middleware/account-write-lease.js";
 
 export function createApp(sessionStore?: session.Store) {
   if (env.NODE_ENV === "production" && !sessionStore) {
@@ -25,8 +28,14 @@ export function createApp(sessionStore?: session.Store) {
   app.use(helmet());
   app.use(cors({ origin: env.CLIENT_URL, credentials: true }));
   app.use(["/health", "/api/health"], healthRouter);
-  app.use(["/api/vault", "/api/diaries"], (_req, res, next) => { res.setHeader("Cache-Control", "no-store"); next(); });
-  const entryPath = /^\/diaries\/[^/]+\/entries(?:\/|$)/;
+  app.use(["/api/vault", "/api/diaries", "/api/account"], (_req, res, next) => { res.setHeader("Cache-Control", "no-store"); next(); });
+  // CSRF refreshes accompany autosaves. Keep them and logout available when
+  // the general API quota is exhausted, with their own bounded IP quota.
+  app.use(["/api/auth/csrf", "/api/auth/logout"], rateLimit({
+    ...rateLimitStorage("session-ip"), windowMs: 15 * 60 * 1000, limit: 2000,
+    standardHeaders: "draft-7", legacyHeaders: false,
+  }));
+  const entryPath = /^\/(?:diaries|restores)\/[^/]+\/entries(?:\/|$)/;
   // Autosave has its own IP and account limits so regular writing does not exhaust the general API quota.
   app.use(/^\/api\/diaries\/[^/]+\/entries(?:\/|$)/, rateLimit({
     ...rateLimitStorage("entry-ip"),
@@ -38,26 +47,31 @@ export function createApp(sessionStore?: session.Store) {
     limit: 100,
     standardHeaders: "draft-7",
     legacyHeaders: false,
-    skip: (req) => entryPath.test(req.path),
+    skip: (req) => entryPath.test(req.path) || /^\/auth\/(?:csrf|logout)\/?$/.test(req.path),
   }));
   const entryJson = express.json({ limit: "720kb" });
   const diaryJson = express.json({ limit: "720kb" });
   const smallJson = express.json({ limit: "8kb" });
   const defaultJson = express.json({ limit: "100kb" });
+  const profileJson = express.json({ limit: "380kb" });
   app.use((req, res, next) => {
+    if (req.path === "/api/account/profile") return profileJson(req, res, next);
     // Select exactly one parser. Subsequent parsers can reject a consumed large PATCH body.
-    if (/^\/api\/diaries\/[^/]+\/entries(?:\/|$)/.test(req.path)) return entryJson(req, res, next);
-    if (/^\/api\/diaries(?:\/|$)/.test(req.path)) return diaryJson(req, res, next);
+    if (/^\/api\/(?:diaries|restores)\/[^/]+\/entries(?:\/|$)/.test(req.path)) return entryJson(req, res, next);
+    if (/^\/api\/(?:diaries|restores)(?:\/|$)/.test(req.path)) return diaryJson(req, res, next);
     if (/^\/api\/(?:diaries|vault)(?:\/|$)/.test(req.path)) return smallJson(req, res, next);
     return defaultJson(req, res, next);
   });
-  app.use(["/api/auth", "/api/vault", "/api/diaries"], requireAuthDatabase);
+  app.use(["/api/auth", "/api/account", "/api/vault", "/api/diaries", "/api/restores"], requireAuthDatabase);
   app.use(sessionMiddleware(sessionStore));
   app.use(enforceSessionLifetime);
   app.use("/api", requireCsrf);
+  app.use(["/api/vault", "/api/diaries", "/api/restores"], accountWriteLease);
   app.use("/api/auth", authRouter);
+  app.use("/api/account", accountRouter);
   app.use("/api/vault", vaultRouter);
   app.use("/api/diaries", diaryRouter);
+  app.use("/api/restores", restoreRouter);
 
   app.use((_req, res) => {
     res.status(404).json({ error: "Not found" });

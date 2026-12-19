@@ -1,7 +1,7 @@
 import { createContext, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useAuth } from '../hooks/useAuth';
+import { useAccountPreferences } from '../account/PreferencesContext';
 
-const IDLE_MS = 10 * 60 * 1000;
 const CHANNEL = 'dear-diary-vault-lock';
 type Unlocked = { key: CryptoKey; accountId: string };
 type VaultContextValue = {
@@ -17,6 +17,8 @@ export const VaultContext = createContext<VaultContextValue | null>(null);
 
 export function VaultProvider({ children }: { children: ReactNode }) {
   const { user, loggingOut, sessionExpiresAt, verifySession } = useAuth();
+  const { preferences } = useAccountPreferences();
+  const idleMs = preferences.autoLockMinutes * 60_000;
   const [unlocked, setUnlocked] = useState<Unlocked | null>(null);
   const [lockEpoch, setLockEpoch] = useState(0);
   const currentId = useRef(user?.id);
@@ -91,19 +93,19 @@ export function VaultProvider({ children }: { children: ReactNode }) {
     const schedule = () => {
       clearTimeout(timer);
       timer = setTimeout(() => {
-        if (Date.now() - lastActivity.current >= IDLE_MS) lock();
+        if (Date.now() - lastActivity.current >= idleMs) lock();
         else schedule();
-      }, Math.max(0, IDLE_MS - (Date.now() - lastActivity.current)));
+      }, Math.max(0, idleMs - (Date.now() - lastActivity.current)));
     };
     const activity = () => {
-      if (Date.now() - lastActivity.current >= IDLE_MS) { lock(); return; }
+      if (Date.now() - lastActivity.current >= idleMs) { lock(); return; }
       lastActivity.current = Date.now();
       schedule();
     };
     const pointerMove = () => { if (Date.now() - lastActivity.current >= 1000) activity(); };
     const check = async () => {
       if (document.visibilityState === 'hidden' || checking) return;
-      if (Date.now() - lastActivity.current >= IDLE_MS || (sessionExpiresAt && Date.now() >= sessionExpiresAt)) {
+      if (Date.now() - lastActivity.current >= idleMs || (sessionExpiresAt && Date.now() >= sessionExpiresAt)) {
         lock(); return;
       }
       checking = true;
@@ -115,7 +117,11 @@ export function VaultProvider({ children }: { children: ReactNode }) {
     };
     schedule();
     const interval = setInterval(() => { void check(); }, 60_000);
-    const visible = () => { if (document.visibilityState === 'visible') void check(); };
+    const visible = () => {
+      document.documentElement.classList.toggle('privacy-screen-hidden', preferences.hidePreviews && document.visibilityState === 'hidden');
+      if (document.visibilityState === 'hidden' && preferences.lockOnHidden) { lock(); return; }
+      if (document.visibilityState === 'visible') void check();
+    };
     const events = ['pointerdown', 'keydown', 'wheel', 'touchstart'] as const;
     events.forEach((event) => window.addEventListener(event, activity, { passive: true }));
     window.addEventListener('pointermove', pointerMove, { passive: true });
@@ -131,8 +137,9 @@ export function VaultProvider({ children }: { children: ReactNode }) {
       window.removeEventListener('focus', check);
       window.removeEventListener('online', check);
       document.removeEventListener('visibilitychange', visible);
+      document.documentElement.classList.remove('privacy-screen-hidden');
     };
-  }, [active, unlocked, sessionExpiresAt, verifySession, lock]);
+  }, [active, unlocked, sessionExpiresAt, verifySession, lock, idleMs, preferences.lockOnHidden, preferences.hidePreviews]);
 
   const value = useMemo(() => ({
     isUnlocked: active, key: active ? unlocked!.key : null, lockEpoch, beginUnlock, isCurrentTicket, unlock, lock,

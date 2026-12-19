@@ -5,16 +5,19 @@ import { useDiaryLibrary, type ShelfDiary } from '../../context/DiaryLibraryCont
 import { ApiError } from '../../services/api';
 import { BookTitle } from './DiaryBook';
 import { diaryAssets } from '../../assets/images/diaryAssets';
+import { useAccountPreferences } from '../../account/PreferencesContext';
+import { defaultPersonalisation } from '../../personalisation/settings';
 
 export type EditorMode = 'create' | 'rename' | 'cover';
 export function DiaryEditorDialog({ mode, diary, onClose, onCreated, returnFocus }: {
   mode: EditorMode; diary?: ShelfDiary; onClose: () => void; onCreated: () => void; returnFocus: HTMLElement | null;
 }) {
   const library = useDiaryLibrary();
+  const { preferences } = useAccountPreferences();
   const dialog = useRef<HTMLDialogElement>(null);
   const [id] = useState(() => crypto.randomUUID());
   const [title, setTitle] = useState(diary?.metadata?.title ?? '');
-  const [cover, setCover] = useState<CoverId>(diary?.metadata?.cover ?? 'chestnut');
+  const [cover, setCover] = useState<CoverId>(diary?.metadata?.cover ?? preferences.defaultCover);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   useEffect(() => {
@@ -35,7 +38,13 @@ export function DiaryEditorDialog({ mode, diary, onClose, onCreated, returnFocus
     if (pending) return;
     setPending(true); setError('');
     try {
-      if (mode === 'create') { await library.create(id, { title: clean, cover }); onCreated(); }
+      if (mode === 'create') {
+        const personalisation = defaultPersonalisation();
+        personalisation.handwriting.font = preferences.defaultFont;
+        personalisation.sound.effects = preferences.sound;
+        personalisation.sound.writing = preferences.sound;
+        await library.create(id, { title: clean, cover, personalisation }); onCreated();
+      }
       else if (diary?.metadata) await library.update(diary, { ...diary.metadata, title: clean, cover });
       onClose();
     } catch (cause) {

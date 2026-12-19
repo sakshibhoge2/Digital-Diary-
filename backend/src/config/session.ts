@@ -2,10 +2,11 @@ import session from "express-session";
 import { randomBytes } from "node:crypto";
 import type { NextFunction, Request, Response } from "express";
 import { env } from "./env.js";
+import { createAccountSession } from "../services/account-sessions.js";
 
 declare module "express-session" {
   interface SessionData {
-    auth?: { userId: string; authenticatedAt: number };
+    auth?: { userId: string; authenticatedAt: number; version?: number; reauthenticatedAt?: number };
     csrfToken?: string;
   }
 }
@@ -53,14 +54,16 @@ export function enforceSessionLifetime(req: Request, res: Response, next: NextFu
   next();
 }
 
-export function establishSession(req: Request, userId: string): Promise<void> {
+export function establishSession(req: Request, userId: string, passwordHash?: string): Promise<void> {
   return new Promise((resolve, reject) => {
     req.session.regenerate((error) => {
       if (error) { reject(error); return; }
       const now = Date.now();
-      req.session.auth = { userId, authenticatedAt: now };
-      req.session.csrfToken = randomBytes(32).toString("base64url");
-      req.session.save((saveError) => saveError ? reject(saveError) : resolve());
+      void createAccountSession(req, userId, now, passwordHash).then((version) => {
+        req.session.auth = { userId, authenticatedAt: now, version };
+        req.session.csrfToken = randomBytes(32).toString("base64url");
+        req.session.save((saveError) => saveError ? reject(saveError) : resolve());
+      }).catch(reject);
     });
   });
 }

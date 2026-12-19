@@ -11,6 +11,9 @@ import { VaultUnlockPage } from './pages/VaultUnlock/VaultUnlockPage';
 import { VaultRecoveryPage } from './pages/VaultRecovery/VaultRecoveryPage';
 import { DiaryPage } from './pages/Diary/DiaryPage';
 import { DiaryLibraryProvider } from './context/DiaryLibraryContext';
+import { AccountPublic } from './account/AccountPublic';
+import { AccountCentre } from './account/AccountCentre';
+import { DeleteAccount, AccountDeleted } from './account/DeleteAccount';
 
 function UnlockedLibrary() {
   return <ProtectedRoute><UnlockedVaultRoute><DiaryLibraryProvider><Outlet /></DiaryLibraryProvider></UnlockedVaultRoute></ProtectedRoute>;
@@ -52,8 +55,13 @@ export default function App() {
       <Route path="/" element={<DiaryExperience />} />
       <Route path="/login" element={<DiaryExperience />} />
       <Route path="/register" element={<DiaryExperience />} />
+      <Route path="/account/forgot" element={<AccountPublic mode="forgot" />} />
+      <Route path="/account/action" element={<AccountPublic mode="action" />} />
+      <Route path="/account/deleted" element={<AccountDeleted />} />
+      <Route path="/account/delete" element={<ProtectedRoute><DeleteAccount /></ProtectedRoute>} />
       <Route element={<UnlockedLibrary />}>
         <Route path="/bookshelf" element={<BookshelfPage />} />
+        <Route path="/settings" element={<AccountCentre />} />
         <Route path="/diary/:diaryId" element={<DiaryPage />} />
       </Route>
       <Route path="/vault/setup" element={<ProtectedRoute><VaultPageBoundary><VaultSetupPage /></VaultPageBoundary></ProtectedRoute>} />

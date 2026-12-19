@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Link, useBlocker, useNavigate } from 'react-router-dom';
-import { ArrowLeft, LockKeyhole, Paintbrush, Plus, Volume2, VolumeX } from 'lucide-react';
+import { ArrowLeft, FileDown, LockKeyhole, Paintbrush, Plus, Volume2, VolumeX } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 import { useVault } from '../hooks/useVault';
 import { entryService } from '../services/entryService';
 import type { CoverId } from '../bookshelf/covers';
 import { EntrySaver, type SaveState } from './EntrySaver';
-import { displayDate, hasWriting, localDate, newEntry, openEntry, type EntryDocument } from './entry';
+import { hasWriting, localDate, newEntry, openEntry, type EntryDocument } from './entry';
+import { useDisplayDate } from '../account/useDisplayDate';
 import type { MemoryJump, MemoryNavigation, MemoryView } from '../memories/navigation';
 import { drafts, type RecoveredDraft } from './drafts';
 import { WritingSurface } from './WritingSurface';
@@ -16,6 +17,7 @@ import { PersonalisationStudio } from '../personalisation/PersonalisationStudio'
 import { DiaryAudio } from '../personalisation/DiaryAudio';
 import { effects, volumeForEffect, type Personalisation } from '../personalisation/settings';
 import { DeskBackdrop } from '../personalisation/DeskBackdrop';
+import { ExportBackupDialog } from '../export/ExportBackupDialog';
 import './writing.css';
 import '@fontsource/caveat/latin-400.css';
 import '@fontsource/cormorant-garamond/latin-400.css';
@@ -33,9 +35,11 @@ const labels: Record<SaveState, string> = { saved: 'Saved', dirty: 'Unsaved chan
   offline: 'Offline', failed: 'Save failed — Retry', conflict: 'Version conflict' };
 
 export function WritingDesk({ diary }: { diary: ShelfDiary }) {
+  const displayDate = useDisplayDate();
   const diaryId = diary.id;
   const [preview, setPreview] = useState<DiaryMetadata | null>(null);
   const [studioOpen, setStudioOpen] = useState(false);
+  const [exportFocus, setExportFocus] = useState<HTMLElement | null>(null);
   const [ownershipVisible, setOwnershipVisible] = useState(!!diary.metadata?.personalisation?.ownership.enabled);
   const ownershipEnabled = useRef(!!diary.metadata?.personalisation?.ownership.enabled);
   const [audioActive, setAudioActive] = useState(false);
@@ -130,7 +134,6 @@ export function WritingDesk({ diary }: { diary: ShelfDiary }) {
     async function load() {
       const local = await drafts.list(key!, user!.id, diaryId).catch(() => [] as RecoveredDraft[]);
       if (controller.signal.aborted) return;
-      setRecovered(local);
       const result: Item[] = [];
       try {
         let cursor: string | null = null;
@@ -275,7 +278,15 @@ export function WritingDesk({ diary }: { diary: ShelfDiary }) {
       }}><ArrowLeft size={17} /> Bookshelf</Link>
       <div className="writing-diary-name">{coverTitle}</div>
       <div className="writing-header-actions">
-        <button type="button" onClick={() => newMemory(localDate())}><Plus size={17} /> New entry</button>
+        <button type="button" className="writing-export-button" aria-label="Export & Backup" title="Export & Backup" onClick={async (event) => {
+          const target = event.currentTarget;
+          if (saver.current?.dirty && (!await saver.current.save() || saver.current?.dirty)) {
+            setWarning('Save or resolve your writing before exporting.'); return;
+          }
+          setExportFocus(target);
+        }}><FileDown size={17} aria-hidden="true" /> <span>Export &amp; Backup</span></button>
+        <button type="button" aria-label="New entry" title="New entry" onClick={() => newMemory(localDate())}>
+          <Plus size={17} aria-hidden="true" /> <span>New entry</span></button>
         <label><span className="sr-only">Previous entries by date</span>
           <select aria-label="Previous entries by date" value={selected && items.some((item) => item.id === selected.id) ? selected.id : ''}
             onChange={(e) => selectItem(e.target.value)}>
@@ -285,7 +296,8 @@ export function WritingDesk({ diary }: { diary: ShelfDiary }) {
             </option>)}
           </select>
         </label>
-        <button type="button" onClick={lockNow}><LockKeyhole size={17} /> Lock diary</button>
+        <button type="button" aria-label="Lock diary" title="Lock diary" onClick={lockNow}>
+          <LockKeyhole size={17} aria-hidden="true" /> <span>Lock diary</span></button>
         <button type="button" aria-label="Personalise diary" onClick={() => setStudioOpen(true)}><Paintbrush size={17} /> <span>Personalise</span></button>
         {personalisation && (personalisation.sound.effects || personalisation.sound.writing || personalisation.sound.ambient) &&
           <button type="button" aria-label={audioActive ? 'Mute diary audio' : 'Activate diary audio'} onClick={() => void toggleAudio()}>
@@ -324,6 +336,7 @@ export function WritingDesk({ diary }: { diary: ShelfDiary }) {
       </div>
     </div>}
     {studioOpen && <PersonalisationStudio diary={diary} onPreview={previewSettings} onClose={() => setStudioOpen(false)} />}
+    {exportFocus && <ExportBackupDialog diaryId={diaryId} returnFocus={exportFocus} onClose={() => setExportFocus(null)} />}
   </main>;
 }
 

@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import assert from 'node:assert/strict';
 import { createServer as createSocket } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { mkdir } from 'node:fs/promises';
@@ -130,7 +131,9 @@ try {
   page = await context.newPage();
   page.on('response', (response) => {
     const url = new URL(response.url());
-    if (url.origin === apiOrigin) apiResults.push(response.status() + ' ' + url.pathname);
+    if ((url.origin === apiOrigin || url.origin === origin) && url.pathname.startsWith('/api/')) {
+      apiResults.push(response.status() + ' ' + url.pathname);
+    }
   });
   page.on('request', (request) => {
     if (request.method() === 'PATCH' && /\/entries\/[^/]+$/.test(new URL(request.url()).pathname)) {
@@ -897,9 +900,28 @@ try {
     await page.getByRole('button', { name: 'Lock diary' }).click(); await page.waitForURL('**/vault/unlock');
     if (await page.locator('.drawing-committed').count()) throw new Error('Drawing remained mounted after lock');
     await context.setOffline(false);
+    // Hold the initial entry list so recovery cannot be selected before it has loaded.
+    let releaseList;
+    const listGate = new Promise((resolve) => { releaseList = resolve; });
+    const listPattern = '**/api/diaries/*/entries*';
+    const delayList = async (route) => {
+      const request = route.request();
+      if (request.method() === 'GET' && /^\/api\/diaries\/[^/]+\/entries$/.test(new URL(request.url()).pathname)) await listGate;
+      await route.fallback();
+    };
+    await context.route(listPattern, delayList);
+    const listRequest = page.waitForRequest((request) => request.method() === 'GET' &&
+      /^\/api\/diaries\/[^/]+\/entries$/.test(new URL(request.url()).pathname));
     await page.getByLabel('Diary passphrase', { exact: true }).fill(first);
     await page.getByRole('button', { name: 'Unlock diary' }).click(); await page.waitForURL('**/diary/*');
+    try {
+      await listRequest;
+      await page.getByText('Opening your writing pages…').waitFor();
+      await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      assert.equal(await page.getByLabel('Recover local draft').count(), 0, 'Recovery must wait for the entry list.');
+    } finally { releaseList(); }
     await page.getByLabel('Recover local draft').selectOption({ index: 1 });
+    await context.unroute(listPattern, delayList);
     await page.getByRole('button', { name: 'Draw', exact: true }).click();
     await page.waitForFunction(() => {
       const c = document.querySelector('[data-drawing-page="0"] .drawing-committed');

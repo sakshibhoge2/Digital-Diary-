@@ -4,7 +4,7 @@ import { deriveArgon2id } from '../src/crypto/argon2';
 import { KDF_V1 } from '../src/crypto/crypto.types';
 import { decryptText, encryptText } from '../src/crypto/encryption';
 import { fromBase64Url, toBase64Url } from '../src/crypto/encoding';
-import { createVault, recoverVault, rotateRecoveryKey, unlockVault, validateEnvelope } from '../src/crypto/keyManagement';
+import { changeVaultPassphrase, createVault, recoverVault, rotateRecoveryKey, unlockVault, validateEnvelope } from '../src/crypto/keyManagement';
 import { formatRecoveryKey, parseRecoveryKey } from '../src/crypto/recovery';
 
 // Exercise the real Argon2id implementation with a worker stand-in in Node.
@@ -29,6 +29,16 @@ const testPhrase3 = crypto.randomUUID() + crypto.randomUUID();
 const testPhrase4 = crypto.randomUUID() + crypto.randomUUID();
 const testPhrase5 = crypto.randomUUID() + crypto.randomUUID();
 describe('vault cryptography', () => {
+  it('changes the vault passphrase without changing the master or recovery key', async () => {
+    const vault = await createVault('account-a', testPhrase1);
+    const data = await encryptText(vault.key, 'fictional profile', 'account-a', 'profile', 'account-profile');
+    const envelope = await changeVaultPassphrase('account-a', vault.envelope, testPhrase1, testPhrase2);
+    const unlocked = await unlockVault('account-a', envelope, testPhrase2);
+    expect(await decryptText(unlocked, data, 'account-a', 'profile', 'account-profile')).toBe('fictional profile');
+    await expect(unlockVault('account-a', envelope, testPhrase1)).rejects.toThrow();
+    const recovered = await recoverVault('account-a', envelope, vault.recoveryKey, testPhrase3);
+    expect(await decryptText(recovered.key, data, 'account-a', 'profile', 'account-profile')).toBe('fictional profile');
+  }, 60000);
   it('round-trips, binds ciphertext to its context, and rejects tampering', async () => {
     const vault = await createVault('account-a', testPhrase1);
     expect(vault.key.extractable).toBe(false);

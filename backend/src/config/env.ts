@@ -17,6 +17,8 @@ const envSchema = z.object({
     "Must contain comma-separated DNS server IP addresses",
   ),
   SESSION_SECRET: z.string().min(32),
+  RESEND_API_KEY: z.string().default(""),
+  EMAIL_FROM: z.string().default(""),
   CLIENT_URL: z.string().url().refine(
     (value) => /^https?:\/\//.test(value),
     "Must be an HTTP or HTTPS URL",

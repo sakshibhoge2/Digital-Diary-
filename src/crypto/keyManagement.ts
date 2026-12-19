@@ -118,3 +118,15 @@ export async function rotateRecoveryKey(accountId: string, envelope: VaultEnvelo
     return { envelope: { ...envelopeFields(envelope), ...recovery }, recoveryKey: newRecoveryKey, key: await importAesKey(master) };
   } finally { master.fill(0); }
 }
+
+// Rewrap the existing master key. Recovery and all encrypted records stay unchanged.
+export async function changeVaultPassphrase(accountId: string, envelope: VaultEnvelope, current: string, next: string, signal?: AbortSignal) {
+  validateEnvelope(envelope);
+  const key = await derivePassphraseKey(current, fromBase64Url(envelope.salt, 16), envelope.kdfParameters, signal);
+  const master = await decryptBytes(key, { version: 1, iv: envelope.masterKeyIV, ciphertext: envelope.encryptedMasterKey },
+    accountId, VAULT_RECORD, 'passphrase-wrap');
+  try {
+    if (master.length !== 32) throw new Error('Invalid vault key.');
+    return { ...envelopeFields(envelope), ...await passphraseWrap(master, accountId, next, signal) };
+  } finally { master.fill(0); }
+}

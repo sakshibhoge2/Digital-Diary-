@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
+import { useAccountPreferences } from '../account/PreferencesContext';
 
 export function useReducedMotion() {
+  const { preferences } = useAccountPreferences();
   const [reduced, setReduced] = useState(() =>
     typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches,
   );
@@ -12,5 +14,5 @@ export function useReducedMotion() {
     return () => query.removeEventListener('change', update);
   }, []);
 
-  return reduced;
+  return reduced || preferences.reducedMotion;
 }

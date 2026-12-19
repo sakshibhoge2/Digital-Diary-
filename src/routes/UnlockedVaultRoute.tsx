@@ -6,5 +6,5 @@ export function UnlockedVaultRoute({ children }: { children: ReactNode }) {
   const { isUnlocked } = useVault();
   const location = useLocation();
   return isUnlocked ? children : <Navigate to="/vault/unlock" replace
-    state={{ returnTo: location.pathname }} />;
+    state={{ returnTo: location.pathname + location.search }} />;
 }

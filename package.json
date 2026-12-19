@@ -3,8 +3,12 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "workspaces": ["backend"],
-  "engines": { "node": "24.x" },
+  "workspaces": [
+    "backend"
+  ],
+  "engines": {
+    "node": "24.x"
+  },
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
@@ -17,7 +21,8 @@
     "test:browser-vault": "npm --prefix backend run test:browser-vault",
     "assets:desks": "node --import tsx scripts/generate-desk-previews.mjs",
     "test:desks-assets": "node --import tsx scripts/generate-desk-previews.mjs --check",
-    "test:vercel-build": "node scripts/verify-vercel-build.mjs"
+    "test:vercel-build": "node scripts/verify-vercel-build.mjs",
+    "preview:account-email": "node --import tsx scripts/preview-account-email.mjs"
   },
   "dependencies": {
     "@fontsource/caveat": "^5.3.1",
@@ -29,6 +34,7 @@
     "@fontsource/noto-serif-devanagari": "^5.3.1",
     "@fontsource/patrick-hand": "^5.3.1",
     "@noble/hashes": "^2.5.0",
+    "@pdf-lib/fontkit": "^1.1.1",
     "@react-three/drei": "10.7.9",
     "@react-three/fiber": "9.8.2",
     "@tiptap/extension-highlight": "^3.35.2",
@@ -44,6 +50,7 @@
     "framer-motion": "15.0.3",
     "gsap": "3.15.1",
     "lucide-react": "1.94.0",
+    "pdf-lib": "^1.17.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-router-dom": "7.18.8",

@@ -24,8 +24,8 @@ export function localCalendarDate(y: number, m: number, d: number) {
 export function calendarKey(y: number, m: number, d: number) {
   return String(y).padStart(4, '0') + '-' + String(m).padStart(2, '0') + '-' + String(d).padStart(2, '0');
 }
-export function monthCells(year: number, month: number): (number | null)[] {
-  const offset = (localCalendarDate(year, month, 1).getDay() + 6) % 7;
+export function monthCells(year: number, month: number, weekStart: 'monday' | 'sunday' = 'monday'): (number | null)[] {
+  const offset = (localCalendarDate(year, month, 1).getDay() + (weekStart === 'monday' ? 6 : 0)) % 7;
   const cells: (number | null)[] = [...Array<null>(offset).fill(null),
     ...Array.from({ length: daysInMonth(year, month) }, (_, i) => i + 1)];
   while (cells.length % 7) cells.push(null);

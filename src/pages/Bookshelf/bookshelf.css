@@ -39,6 +39,7 @@
 .shelf-pagination button { display: grid; place-items: center; width: 40px; height: 38px; border: 1px solid #dbb77a; border-radius: 50%; color: #fff0d1; background: #643c22; cursor: pointer; }
 .shelf-pagination button:disabled { opacity: .45; cursor: default; }
 .shelf-recovery-link { position: absolute; bottom: max(12px, env(safe-area-inset-bottom)); left: 3.2%; color: #ffebc6; font: 500 15px var(--font-display); text-decoration: underline; text-underline-offset: 3px; }
+.shelf-verification-link { position: absolute; bottom: max(12px, env(safe-area-inset-bottom)); right: 3.2%; color: #ffebc6; font: 500 15px var(--font-display); text-decoration: underline; text-underline-offset: 3px; }
 .shelf-error { position: absolute; top: 70px; right: 4%; z-index: 4; color: #862e25; background: #f7e5c6; padding: 8px; }
 .desk-transition { position: fixed; inset: 0; z-index: 8; background: url('../../assets/images/desk-background.png') center / cover; pointer-events: none; }
 .lifted-book { position: fixed; z-index: 9; pointer-events: none; filter: drop-shadow(0 15px 18px #321a1460); }
@@ -50,6 +51,7 @@
   .shelf-header-actions { gap: 5px; }
   .shelf-header-actions button { gap: 3px; font-size: 15px; }
   .shelf-header-actions button svg { width: 15px; }
+  .shelf-export-button span { display: none; }
   .header-rule { height: 16px; }
   .book-menu-trigger { width: 30px; height: 30px; }
   .shelf-recovery-link { font-size: 13px; left: 10px; bottom: 7px; }

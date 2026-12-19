@@ -18,11 +18,12 @@ function destination(pathname) {
   return null;
 }
 
-for (const path of ['/login', '/register', '/bookshelf', '/vault/setup', '/vault/unlock', '/vault/recover', '/diary/example']) {
+for (const path of ['/login', '/register', '/bookshelf', '/settings', '/account/forgot', '/account/action',
+  '/account/delete', '/account/deleted', '/vault/setup', '/vault/unlock', '/vault/recover', '/diary/example']) {
   assert.ok(destination(path)?.startsWith('/index.html'), `Missing SPA rewrite for ${path}`);
 }
 assert.ok((await readFile(resolve(output, 'static/index.html'), 'utf8')).includes('<div id="root">'));
-for (const path of ['/api/health', '/api/health/ready', '/api/auth/csrf', '/api/diaries/example/entries',
+for (const path of ['/api/health', '/api/health/ready', '/api/auth/csrf', '/api/account', '/api/account/sessions', '/api/account/forgot-password', '/api/restores', '/api/restores/example/complete', '/api/diaries/example/entries',
   '/api/diaries/example/entries/example/attachments/example/thumbnail']) {
   assert.ok(destination(path)?.startsWith('/api/dispatch?'), `Missing API rewrite for ${path}`);
 }
@@ -35,7 +36,7 @@ try {
   Object.assign(process.env, {
     VERCEL: '', NODE_ENV: 'development', MONGODB_URI: uri, MONGODB_DNS_SERVERS: '',
     SESSION_SECRET: randomBytes(48).toString('base64url'), CLIENT_URL: 'https://diary.example.test',
-    TRUST_PROXY_HOPS: '1', DOTENV_CONFIG_PATH: resolve(output, 'no-env-file'),
+    TRUST_PROXY_HOPS: '1', RESEND_API_KEY: '', EMAIL_FROM: '', DOTENV_CONFIG_PATH: resolve(output, 'no-env-file'),
   });
   const handlerPath = resolve(output, 'functions/api/dispatch.func/api/dispatch.js');
   const { default: handler } = await import(pathToFileURL(handlerPath).href);
@@ -81,9 +82,21 @@ try {
   assert.equal((await request('/api/diaries?limit=2')).status, 200);
   const token = (await request('/api/auth/csrf')).body.csrfToken;
   const account = registration.body.user.id, diary = randomUUID(), entry = randomUUID(), attachment = randomUUID();
+  const settings = await request('/api/account');
+  assert.equal(settings.status, 200); assert.equal(settings.body.preferences.autoLockMinutes, 10);
+  assert.equal((await request('/api/account/sessions')).body.sessions.length, 1);
   const envelope = () => ({ encryptedPayload: randomBytes(64).toString('base64url'),
     iv: randomBytes(12).toString('base64url'), encryptionVersion: 1 });
   const headers = { 'Content-Type': 'application/json', 'X-CSRF-Token': token, 'X-Expected-Account': account };
+  const contextKey = Symbol.for('@vercel/request-context'), background = [];
+  globalThis[contextKey] = { get: () => ({ waitUntil: (task) => background.push(task) }) };
+  try {
+    const reset = await request('/api/account/forgot-password', { method: 'POST', headers,
+      body: JSON.stringify({ email: 'artifact@example.test' }) });
+    assert.equal(reset.status, 200);
+    assert.equal(background.length, 1);
+    await Promise.all(background);
+  } finally { delete globalThis[contextKey]; }
   const metadata = envelope();
   assert.equal((await request('/api/diaries', { method: 'POST', headers,
     body: JSON.stringify({ diaryId: diary, encryptedMetadata: metadata.encryptedPayload, iv: metadata.iv, encryptionVersion: 1 }) })).status, 201);
@@ -102,6 +115,16 @@ try {
   assert.equal(download.status, 200); assert.deepEqual(Buffer.from(await download.arrayBuffer()), thumb);
   assert.equal((await request('/api/diaries/' + diary + '/entries', { method: 'POST', headers,
     body: JSON.stringify({ entryId: entry, ...envelope(), attachmentIds: [attachment] }) })).status, 201);
+  const stagedMetadata = envelope(), restoreId = randomBytes(32).toString('hex');
+  const staged = await request('/api/restores', { method: 'POST', headers, body: JSON.stringify({ restoreId,
+    encryptedMetadata: stagedMetadata.encryptedPayload, iv: stagedMetadata.iv, encryptionVersion: 1,
+    entryCount: 0, attachmentCount: 0 }) });
+  assert.equal(staged.status, 200); assert.equal(staged.body.state, 'staging');
+  const restored = staged.body.diaryId;
+  assert.equal((await request('/api/diaries/' + restored)).status, 404);
+  assert.equal((await request('/api/restores/' + restored + '/complete', { method: 'POST', headers,
+    body: '{}' })).body.state, 'complete');
+  assert.equal((await request('/api/diaries/' + restored)).status, 200);
   console.info('Vercel build routes and bundled API passed isolated checks.');
 } finally {
   if (server) await new Promise((done) => server.close(done));

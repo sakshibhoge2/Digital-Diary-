@@ -198,13 +198,13 @@ export function AuthSpread({
     submitting.current = true;
     setPending(true);
     try {
-      if (mode === 'login') await login({ email, password });
-      else await register({ fullName: name, email, password, confirmPassword });
+      const signedIn = mode === 'login' ? await login({ email, password }) : null;
+      if (mode === 'register') await register({ fullName: name, email, password, confirmPassword });
       setPassword('');
       setConfirmPassword('');
       setName('');
       setEmail('');
-      navigate(mode === 'register' ? '/vault/setup' : '/vault/unlock', { replace: true });
+      navigate(signedIn?.accountState === 'deleting' ? '/account/delete' : mode === 'register' ? '/vault/setup' : '/vault/unlock', { replace: true });
     } catch (error) {
       if (error instanceof ApiError) {
         if (error.fields) setErrors(error.fields);
@@ -292,6 +292,7 @@ export function AuthSpread({
               onChange={(value) => { setPassword(value); clearField('password'); }}
               name="password" error={errors.password} disabled={pending}
             />
+            {mode === 'login' && <button className="auth-forgot" type="button" onClick={() => navigate('/account/forgot')}>Forgot password?</button>}
             {mode === 'register' && (
               <SecretField
                 id={`${prefix}-confirm`}

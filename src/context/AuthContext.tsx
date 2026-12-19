@@ -12,9 +12,10 @@ type AuthContextValue = {
   retrySession: () => void;
   loggingOut: boolean;
   sessionExpiresAt: number | null;
-  login: (data: LoginData) => Promise<void>;
+  login: (data: LoginData) => Promise<AuthUser>;
   register: (data: RegisterData) => Promise<void>;
   logout: () => Promise<void>;
+  forgetSession: () => void;
   verifySession: (signal: AbortSignal, expectedId?: string) => Promise<SessionVerification>;
 };
 
@@ -61,6 +62,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setSessionExpiresAt(null);
     setSessionUnavailable(false);
     setUser(result.user);
+    return result.user;
   }, []);
   const register = useCallback(async (data: RegisterData) => {
     const result = await authService.register(data);
@@ -96,6 +98,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(null);
     setSessionExpiresAt(null);
   }, [navigate]);
-  const value = useMemo(() => ({ user, loading, sessionUnavailable, retrySession, loggingOut, sessionExpiresAt, login, register, logout, verifySession }), [user, loading, sessionUnavailable, retrySession, loggingOut, sessionExpiresAt, login, register, logout, verifySession]);
+  const forgetSession = useCallback(() => {
+    setUser(null); setSessionExpiresAt(null); setSessionUnavailable(false);
+    navigate('/login', { replace: true });
+  }, [navigate]);
+  const value = useMemo(() => ({ user, loading, sessionUnavailable, retrySession, loggingOut, sessionExpiresAt, login, register, logout, forgetSession, verifySession }), [user, loading, sessionUnavailable, retrySession, loggingOut, sessionExpiresAt, login, register, logout, forgetSession, verifySession]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

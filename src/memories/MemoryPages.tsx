@@ -1,7 +1,9 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Search, Star } from 'lucide-react';
 import { PhotoStore } from '../photos/PhotoStore';
-import { displayDate, hasWriting } from '../writing/entry';
+import { hasWriting } from '../writing/entry';
+import { useDisplayDate } from '../account/useDisplayDate';
+import { useAccountPreferences } from '../account/PreferencesContext';
 import { calendarKey, dateParts, daysInMonth, entryText, localCalendarDate, matchesMemorySearch, memorySearchText,
   monthCells, onThisDay, shiftMonth } from './calendar';
 import { MemoryIllustration } from './MemoryIllustration';
@@ -37,6 +39,7 @@ function Thumbnail({ nav, entry }: { nav: MemoryNavigation; entry: MemoryEntry }
   return url ? <img className="memory-thumbnail" src={url} alt="Photograph from this entry" /> : null;
 }
 function Preview({ entry, nav, compact = false }: { entry: MemoryEntry; nav: MemoryNavigation; compact?: boolean }) {
+  const displayDate = useDisplayDate();
   const doc = entry.document;
   if (!doc) return null;
   const text = entryText(doc.content).trim();
@@ -50,6 +53,7 @@ function Preview({ entry, nav, compact = false }: { entry: MemoryEntry; nav: Mem
   </article>;
 }
 function CalendarLeaf({ nav, entries, showDay }: { nav: MemoryNavigation; entries: MemoryEntry[]; showDay: () => void }) {
+  const displayDate = useDisplayDate(), { preferences } = useAccountPreferences();
   const [y, m, d] = dateParts(nav.date) || dateParts(calendarKey(new Date().getFullYear(), new Date().getMonth() + 1, new Date().getDate()))!;
   const [month, setMonth] = useState<[number, number]>([y, m]);
   const [yearDraft, setYearDraft] = useState(String(y));
@@ -61,8 +65,9 @@ function CalendarLeaf({ nav, entries, showDay }: { nav: MemoryNavigation; entrie
     focusDate.current = null;
   }, [nav.date, month]);
   const [year, currentMonth] = month;
-  const monthNames = Array.from({ length: 12 }, (_, i) => new Intl.DateTimeFormat(undefined, { month: 'long' }).format(localCalendarDate(2024, i + 1, 1)));
-  const weekdays = Array.from({ length: 7 }, (_, i) => new Intl.DateTimeFormat(undefined, { weekday: 'short' }).format(localCalendarDate(2024, 1, 1 + i)));
+  const monthNames = Array.from({ length: 12 }, (_, i) => new Intl.DateTimeFormat(preferences.language, { month: 'long' }).format(localCalendarDate(2024, i + 1, 1)));
+  const weekdays = Array.from({ length: 7 }, (_, i) => new Intl.DateTimeFormat(preferences.language, { weekday: 'short' })
+    .format(localCalendarDate(2024, 1, 1 + i + (preferences.weekStart === 'sunday' ? 6 : 0))));
   const dates = new Set(entries.map((e) => e.document?.date).filter(Boolean));
   const memories = onThisDay(entries, nav.date);
   function changeMonth(next: [number, number]) {
@@ -83,7 +88,7 @@ function CalendarLeaf({ nav, entries, showDay }: { nav: MemoryNavigation; entrie
     let next: Date;
     if (delta !== undefined) next = localCalendarDate(year, currentMonth, day + delta);
     else if (event.key === 'Home' || event.key === 'End') {
-      const weekday = (localCalendarDate(year, currentMonth, day).getDay() + 6) % 7;
+      const weekday = (localCalendarDate(year, currentMonth, day).getDay() + (preferences.weekStart === 'monday' ? 6 : 0)) % 7;
       next = localCalendarDate(year, currentMonth, day + (event.key === 'Home' ? -weekday : 6 - weekday));
     } else if (event.key === 'PageUp' || event.key === 'PageDown') {
       const [ny, nm] = shiftMonth(year, currentMonth, event.key === 'PageUp' ? -1 : 1);
@@ -108,7 +113,7 @@ function CalendarLeaf({ nav, entries, showDay }: { nav: MemoryNavigation; entrie
     </div>
     <div className="calendar-grid" ref={grid}>
       {weekdays.map((day, i) => <span className="calendar-weekday" key={i}>{day}</span>)}
-      {monthCells(year, currentMonth).map((day, i) => {
+      {monthCells(year, currentMonth, preferences.weekStart).map((day, i) => {
         if (!day) return <span key={'blank' + i} />;
         const date = calendarKey(year, currentMonth, day), selected = y === year && m === currentMonth && d === day;
         const matches = entries.filter((e) => e.document?.date === date);
@@ -194,6 +199,7 @@ export function MemoryPages({ nav, document, actions, spread, visible, defaultRi
   nav: MemoryNavigation; document: EntryDocument; actions: MemoryActions; spread: number; visible: number;
   defaultRibbon?: RibbonColor;
 }) {
+  const displayDate = useDisplayDate();
   const [query, setQuery] = useState(''), [chosen, setChosen] = useState<string | null>(null);
   const [mobileDay, setMobileDay] = useState(false), [mobilePreview, setMobilePreview] = useState(false);
   const entries = useMemo(() => {

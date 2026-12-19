@@ -47,6 +47,8 @@ The **Calendar**, **Memory details**, and **Memories & index** controls open pri
 
 ## Authentication
 
+See the [Account Management and Privacy Centre guide](docs/phase-20.md) for account settings, email setup, recovery limits and isolated tests.
+
 Install dependencies from the project root with `npm ci`. Run `npm run dev --workspace backend` and `npm run dev` in separate terminals. Open `http://localhost:5173`. The frontend uses `/api` in all environments, and Vite proxies local API requests to port 5000.
 
 The backend requires a configured MongoDB connection for authentication. See [backend setup](backend/README.md) for session settings, endpoints and isolated tests. After account login, users set up or unlock their diary key before accessing `/bookshelf`. Refreshing locks the vault. See the [vault security architecture](docs/vault-security.md) for the design and limitations.

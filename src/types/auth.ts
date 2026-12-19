@@ -3,6 +3,7 @@ export type AuthUser = {
   fullName: string;
   email: string;
   isEmailVerified: boolean;
+  accountState?: 'deleting';
 };
 
 export type LoginData = { email: string; password: string };

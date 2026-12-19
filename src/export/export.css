@@ -1,0 +1,61 @@
+.export-dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  height: fit-content;
+  max-width: calc(100vw - 24px);
+  color: #4b2c1b;
+  background-color: #f1dfbb;
+  background-size: cover;
+  border: 1px solid #9d7048;
+  border-radius: 14px;
+  box-shadow: 0 18px 65px #22100780;
+  width: min(690px, calc(100vw - 24px));
+  max-height: min(90dvh, 900px);
+  padding: clamp(16px, 3vw, 32px);
+  overflow: auto;
+  font: 17px/1.35 'Cormorant Garamond', Georgia, serif;
+}
+.export-dialog::backdrop { background: #21140cb0; }
+.export-dialog h2 { font-size: clamp(27px, 4vw, 38px); margin: 0 36px 14px 0; }
+.export-dialog button, .export-dialog input, .export-dialog select { font: inherit; }
+.export-dialog button { cursor: pointer; }
+.export-dialog button:disabled { cursor: not-allowed; opacity: .55; }
+.export-close { position: absolute; right: 14px; top: 14px; border: 0; background: transparent; color: inherit; }
+.export-tabs, .export-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.export-tabs { border-bottom: 1px solid #a3805b; padding-bottom: 12px; }
+.export-tabs button, .export-progress button, .export-print button {
+  border: 1px solid #99754f; background: #f7e9cd; border-radius: 6px; padding: 6px 12px; color: #4b2c1b;
+}
+.export-tabs button[aria-pressed=true], .export-primary { background: #63371f; color: #fff3da; }
+.export-body { display: grid; gap: 12px; padding: 14px 0 4px; }
+.export-body p { margin: 0; }
+.export-body label { display: grid; gap: 3px; }
+.export-body input:not([type=checkbox]):not([type=radio]), .export-body select {
+  min-width: 0; width: 100%; box-sizing: border-box; border: 1px solid #aa8762;
+  border-radius: 5px; background: #fff8eab0; color: #392012; padding: 7px 9px;
+}
+.export-row > label { flex: 1 1 140px; }
+.export-body label:has(input[type=checkbox]), .export-list label, .export-checks label { display: flex; align-items: center; gap: 8px; }
+.export-list { max-height: 190px; overflow: auto; border: 1px solid #b29470; border-radius: 6px; }
+.export-list label, .export-checks label { padding: 4px; }
+.export-checks { display: grid; grid-template-columns: repeat(auto-fit, minmax(165px, 1fr)); }
+.export-warning, .export-error { padding: 9px 12px; border-left: 3px solid #9b5630; background: #e9c99c80; }
+.export-error { color: #772b20; }
+.export-primary { border: 1px solid #63371f; border-radius: 7px; padding: 10px 16px; justify-self: start; }
+.export-preview { display: flex; align-items: center; gap: 14px; }
+.export-preview-page { display: flex; flex-direction: column; gap: 4px; width: 76px; aspect-ratio: 1 / 1.414; padding: 8px; box-sizing: border-box;
+  border: 1px solid #b69c76; background-color: #f1dfbb; background-size: cover; overflow: hidden; font-size: 8px; flex: none; }
+.export-preview--cover { justify-content: center; text-align: center; }
+.export-preview--cover strong { font-size: 11px; }
+.export-preview--entry strong { font-size: 10px; }
+.export-preview--entry span { overflow: hidden; line-height: 1.4; }
+.export-preview--elegant, .export-preview--minimal { background: #fff; }
+.export-preview--minimal { font-family: Arial, sans-serif; }
+.export-progress { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; }
+.export-print { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.export-print iframe { width: 100%; height: 180px; border: 1px solid #b29470; }
+@media (max-width: 480px) {
+  .export-dialog { font-size: 16px; padding: 14px; }
+  .export-tabs button { flex: 1 1 42%; }
+}

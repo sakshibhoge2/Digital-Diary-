@@ -2,6 +2,8 @@ import type { Request, Response } from "express";
 import { clearSessionCookie, establishSession, SESSION_ABSOLUTE_MS, SESSION_IDLE_MS } from "../config/session.js";
 import { findSafeUser, loginUser, registerUser, safeUser } from "../services/auth.service.js";
 import { loginSchema, registerSchema } from "../validators/auth.validator.js";
+import { sendAccountMessage } from "../services/account-email.js";
+import { revokeSession, sessionHandle } from "../services/account-sessions.js";
 
 function unavailable(res: Response): void {
   res.status(503).json({ error: { code: "SERVICE_UNAVAILABLE", message: "The service is temporarily unavailable." } });
@@ -27,8 +29,9 @@ export async function register(req: Request, res: Response): Promise<void> {
   if (!parsed.success) { validationError(res, parsed.error.issues); return; }
   try {
     const user = await registerUser(parsed.data);
-    await establishSession(req, user._id.toString());
-    res.status(201).json({ user: safeUser(user) });
+    await establishSession(req, user._id.toString(), user.passwordHash);
+    const emailDelivery = await sendAccountMessage(user._id.toString(), "verify").catch(() => "failed" as const);
+    res.status(201).json({ user: safeUser(user), emailDelivery });
   } catch (error) {
     if (typeof error === "object" && error !== null && "code" in error && error.code === 11000) {
       res.status(409).json({ error: { code: "EMAIL_UNAVAILABLE", message: "Unable to create an account with this email." } });
@@ -47,7 +50,7 @@ export async function login(req: Request, res: Response): Promise<void> {
       res.status(401).json({ error: { code: "INVALID_CREDENTIALS", message: "Invalid login credentials." } });
       return;
     }
-    await establishSession(req, user._id.toString());
+    await establishSession(req, user._id.toString(), user.passwordHash);
     res.json({ user: safeUser(user) });
   } catch { unavailable(res); }
 }
@@ -68,7 +71,8 @@ export async function me(req: Request, res: Response): Promise<void> {
   } catch { unavailable(res); }
 }
 
-export function logout(req: Request, res: Response): void {
+export async function logout(req: Request, res: Response): Promise<void> {
+  if (req.session.auth) await revokeSession(req.session.auth.userId, sessionHandle(req.sessionID));
   req.session.destroy((error) => {
     if (error) { unavailable(res); return; }
     clearSessionCookie(res);

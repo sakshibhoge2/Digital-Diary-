@@ -28,6 +28,9 @@ async function transaction<T>(mode: IDBTransactionMode, run: (store: IDBObjectSt
   } finally { db.close(); }
 }
 export const drafts = {
+  async hasPending(account: string, diary: string): Promise<boolean> {
+    return (await transaction<number>('readonly', (s) => s.index('scope').count([account, diary]))) > 0;
+  },
   async put(key: CryptoKey, account: string, diary: string, entry: string, draft: string, revision: number, document: EntryDocument) {
     const c = await encryptText(key, JSON.stringify({ revision, updatedAt: Date.now(), document }), account, diary + ':' + entry + ':' + draft, 'entry-draft');
     const row: Draft = { account, diary, entry, draft, iv: c.iv, ciphertext: c.ciphertext, version: 1 };

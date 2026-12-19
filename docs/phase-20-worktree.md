@@ -1,0 +1,88 @@
+# Working tree inventory
+
+This snapshot includes pre-existing Phase 19 changes and Phase 20 changes. Entries with two question marks are untracked files.
+
+~~~text
+ M .gitignore
+ M README.md
+ M backend/.env.example
+ M backend/package.json
+ M backend/src/app.ts
+ M backend/src/config/env.ts
+ M backend/src/config/session.ts
+ M backend/src/controllers/auth.controller.ts
+ M backend/src/middleware/requireAuth.ts
+ M backend/src/models/diary.model.ts
+ M backend/src/models/user.model.ts
+ M backend/src/routes/diary.routes.ts
+ M backend/src/routes/entry.routes.ts
+ M backend/src/services/auth.service.ts
+ M backend/tests/browser-server.mjs
+ M backend/tests/browser-vault.mjs
+ M package-lock.json
+ M package.json
+ M scripts/verify-vercel-build.mjs
+ M src/App.tsx
+ M src/components/bookshelf/DiaryBook.tsx
+ M src/components/bookshelf/DiaryEditorDialog.tsx
+ M src/components/diary/AuthSpread.tsx
+ M src/context/AuthContext.tsx
+ M src/context/VaultContext.tsx
+ M src/crypto/crypto.types.ts
+ M src/crypto/keyManagement.ts
+ M src/hooks/useReducedMotion.ts
+ M src/main.tsx
+ M src/memories/MemoryIllustration.tsx
+ M src/memories/MemoryPages.tsx
+ M src/memories/calendar.ts
+ M src/pages/Bookshelf/BookshelfPage.tsx
+ M src/pages/Bookshelf/bookshelf.css
+ M src/pages/VaultUnlock/VaultUnlockPage.tsx
+ M src/routes/UnlockedVaultRoute.tsx
+ M src/services/attachmentService.ts
+ M src/services/entryService.ts
+ M src/types/auth.ts
+ M src/writing/WritingDesk.tsx
+ M src/writing/WritingSurface.tsx
+ M src/writing/drafts.ts
+ M src/writing/entry.ts
+ M src/writing/writing.css
+ M tests/vault-crypto.test.ts
+ M vercel.json
+?? backend/src/middleware/account-write-lease.ts
+?? backend/src/routes/account.routes.ts
+?? backend/src/routes/restore.routes.ts
+?? backend/src/services/account-deletion.ts
+?? backend/src/services/account-email.ts
+?? backend/src/services/account-sessions.ts
+?? backend/src/services/account-storage.ts
+?? backend/src/validation/account.schema.ts
+?? backend/tests/account.test.mjs
+?? backend/tests/browser-account.mjs
+?? backend/tests/browser-export.mjs
+?? backend/tests/restore.test.mjs
+?? docs/phase-19.md
+?? docs/phase-20-verification.md
+?? docs/phase-20-worktree.md
+?? docs/phase-20.md
+?? scripts/preview-account-email.mjs
+?? src/account/AccountCentre.tsx
+?? src/account/AccountPublic.tsx
+?? src/account/AccountSections.tsx
+?? src/account/DeleteAccount.tsx
+?? src/account/PreferencesContext.tsx
+?? src/account/account.css
+?? src/account/localData.ts
+?? src/account/service.ts
+?? src/account/types.ts
+?? src/account/useAccountMutation.ts
+?? src/account/useDisplayDate.ts
+?? src/export/ExportBackupDialog.tsx
+?? src/export/backupFormat.ts
+?? src/export/diaryBackup.ts
+?? src/export/export.css
+?? src/export/options.ts
+?? src/export/pdfExport.ts
+?? tests/export-browser.html
+?? tests/export-options.test.ts
+~~~

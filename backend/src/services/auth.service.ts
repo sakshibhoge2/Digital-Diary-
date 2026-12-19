@@ -4,6 +4,11 @@ import { User } from "../models/user.model.js";
 import type { LoginInput, RegisterInput } from "../validators/auth.validator.js";
 
 const hashOptions = { type: argon2.argon2id, memoryCost: 19456, timeCost: 2, parallelism: 1 } as const;
+export const hashPassword = (password: string) => argon2.hash(password, hashOptions);
+export async function verifyPassword(hash: string | undefined, password: string) {
+  try { return await argon2.verify(hash ?? await initializeAuth(), password) && !!hash; }
+  catch { return false; }
+}
 let dummyHash: Promise<string> | undefined;
 
 export function initializeAuth(): Promise<string> {
@@ -18,10 +23,12 @@ type UserRecord = {
   fullName: string;
   email: string;
   isEmailVerified: boolean;
+  accountState?: string;
 };
 
 export function safeUser(user: UserRecord) {
-  return { id: user._id.toString(), fullName: user.fullName, email: user.email, isEmailVerified: user.isEmailVerified };
+  return { id: user._id.toString(), fullName: user.fullName, email: user.email, isEmailVerified: user.isEmailVerified,
+    ...(user.accountState === "deleting" ? { accountState: "deleting" as const } : {}) };
 }
 
 export async function registerUser(input: RegisterInput) {

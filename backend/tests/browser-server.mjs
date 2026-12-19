@@ -1,5 +1,6 @@
 // A disposable, isolated browser preview. It never uses backend/.env credentials.
 import { randomBytes } from 'node:crypto';
+import assert from 'node:assert/strict';
 import { createServer, request as proxyRequest } from 'node:http';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -73,11 +74,29 @@ try {
       res.end(data);
     } catch { res.writeHead(404).end(); }
   });
-  await new Promise((resolve, reject) => { preview.once('error', reject); preview.listen(5174, 'localhost', resolve); });
-  console.info('Isolated browser preview available at http://localhost:5174');
-  const shutdown = async () => { await stop(); process.exit(0); };
-  process.once('SIGINT', shutdown);
-  process.once('SIGTERM', shutdown);
+  const smoke = process.argv.includes('--smoke');
+  await new Promise((resolve, reject) => { preview.once('error', reject); preview.listen(smoke ? 0 : 5174, 'localhost', resolve); });
+  if (smoke) {
+    const origin = 'http://localhost:' + preview.address().port;
+    for (const path of ['/', '/login', '/settings', '/account/forgot']) {
+      const response = await fetch(origin + path);
+      assert.equal(response.status, 200);
+      assert.match(await response.text(), /<div id="root">/);
+    }
+    for (const path of ['/api/health', '/api/health/ready', '/api/auth/csrf']) {
+      const response = await fetch(origin + path);
+      assert.equal(response.status, 200);
+      assert.match(response.headers.get('content-type'), /application\/json/);
+    }
+    assert.equal((await fetch(origin + '/api/account')).status, 401);
+    await stop();
+    console.info('Isolated production preview and API routing passed.');
+  } else {
+    console.info('Isolated browser preview available at http://localhost:5174');
+    const shutdown = async () => { await stop(); process.exit(0); };
+    process.once('SIGINT', shutdown);
+    process.once('SIGTERM', shutdown);
+  }
 } catch {
   await stop();
   console.error('Unable to start the isolated browser preview.');

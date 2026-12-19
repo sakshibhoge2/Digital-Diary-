@@ -25,7 +25,7 @@ export function BookTitle({ title, cover, width, settings }: { title: string; co
 
 export function DiaryBook({ diary, imageWidth, imageHeight, onOpen, onAction }: {
   diary: ShelfDiary; imageWidth: number; imageHeight: number; onOpen: (rect: DOMRect) => void;
-  onAction: (action: 'rename' | 'cover' | 'personalise', returnFocus: HTMLButtonElement | null) => void;
+  onAction: (action: 'rename' | 'cover' | 'personalise' | 'export', returnFocus: HTMLButtonElement | null) => void;
 }) {
   const [menu, setMenu] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -58,6 +58,7 @@ export function DiaryBook({ diary, imageWidth, imageHeight, onOpen, onAction }: 
         <button type="button" onClick={() => { setMenu(false); onAction('rename', triggerRef.current); }}>Rename diary</button>
         <button type="button" onClick={() => { setMenu(false); onAction('cover', triggerRef.current); }}>Change cover</button>
         <button type="button" onClick={() => { setMenu(false); onAction('personalise', triggerRef.current); }}>Personalise</button>
+        <button type="button" onClick={() => { setMenu(false); onAction('export', triggerRef.current); }}>Export &amp; Backup</button>
       </div>}
     </div>
   </div>;

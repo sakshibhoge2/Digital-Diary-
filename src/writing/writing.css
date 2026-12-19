@@ -125,14 +125,15 @@
 @media (max-width: 740px) {
   .writing-desk { top: var(--writing-viewport-top, 0px); bottom: auto;
     height: var(--writing-viewport-height, 100%); overflow-y: auto; overscroll-behavior: contain; }
-  .writing-header { flex-wrap: nowrap; padding: 40px 6px 5px; gap: 4px; }
+  .writing-header { flex-wrap: nowrap; padding: 40px 6px 5px; gap: 4px; width: 100%; min-width: 0; box-sizing: border-box; }
   .writing-diary-name { position: absolute; top: 10px; left: 12px; max-width: calc(100% - 140px); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .writing-header > a { flex: 0 0 auto; }
   .writing-header-actions { display: contents; }
-  .writing-header label { flex: 1; min-width: 0; }
-  .writing-header-actions select { width: 100%; max-width: 100%; text-overflow: ellipsis; }
+  .writing-header label { flex: 1 1 0; min-width: 0; }
+  .writing-header-actions select { width: 100%; min-width: 0; max-width: 100%; box-sizing: border-box; text-overflow: ellipsis; }
   .writing-header a, .writing-header button, .writing-header select { min-height: 38px; padding: 3px 5px; font-size: 14px; white-space: nowrap; }
-  .writing-header button { flex: 0 0 auto; }
+  .writing-header button { flex: 0 0 38px; width: 38px; }
+  .writing-header-actions button span { display: none; }
   .save-status { top: 5px; right: 8px; font-size: 14px; }
   .writing-workspace { min-height: 480px; }
   .writing-stage { min-height: 390px; }

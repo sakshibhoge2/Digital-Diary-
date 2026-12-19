@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, Feather, LockKeyhole, LogOut, Plus } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Feather, FileDown, LockKeyhole, LogOut, Plus, Settings } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
@@ -13,6 +13,7 @@ import { DiaryEditorDialog, type EditorMode } from '../../components/bookshelf/D
 import { PersonalisationStudio } from '../../personalisation/PersonalisationStudio';
 import { DiaryAudio } from '../../personalisation/DiaryAudio';
 import { volumeForEffect } from '../../personalisation/settings';
+import { ExportBackupDialog } from '../../export/ExportBackupDialog';
 import './bookshelf.css';
 import '@fontsource/great-vibes/latin-400.css';
 import '@fontsource/cormorant-garamond/latin-400.css';
@@ -22,7 +23,7 @@ import '@fontsource/cormorant-garamond/latin-400-italic.css';
 import '@fontsource/noto-serif-devanagari/devanagari-400.css';
 
 export function BookshelfPage() {
-  const { logout } = useAuth();
+  const { logout, user } = useAuth();
   const { lock } = useVault();
   const library = useDiaryLibrary();
   const navigate = useNavigate();
@@ -30,6 +31,7 @@ export function BookshelfPage() {
   const [size, setSize] = useState(() => ({ width: window.innerWidth, height: window.innerHeight }));
   const [page, setPage] = useState(0);
   const [editor, setEditor] = useState<{ mode: EditorMode | 'personalise'; diary?: ShelfDiary; returnFocus: HTMLElement | null } | null>(null);
+  const [exportDialog, setExportDialog] = useState<{ diary?: string; returnFocus: HTMLElement | null } | null>(null);
   const [lift, setLift] = useState<{ diary: ShelfDiary; rect: DOMRect } | null>(null);
   const [error, setError] = useState('');
   const [loggingOut, setLoggingOut] = useState(false);
@@ -71,6 +73,11 @@ export function BookshelfPage() {
     <header className="shelf-header">
       <div className="shelf-brand"><Feather size={30} strokeWidth={1.3} /><span>Dear Diary</span></div>
       <div className="shelf-header-actions">
+        <Link className="shelf-settings-link" to="/settings" aria-label="Account and privacy settings" title="Account and privacy settings"><Settings size={19} /></Link>
+        <button type="button" className="shelf-export-button" aria-label="Export & Backup" title="Export & Backup"
+          onClick={(e) => setExportDialog({ returnFocus: e.currentTarget })}>
+          <FileDown size={18} aria-hidden="true" /> <span>Export &amp; Backup</span>
+        </button>
         <button type="button" onClick={() => { lock(); navigate('/vault/unlock', { replace: true }); }}><LockKeyhole size={18} /> <span>Lock diary</span></button>
         <span className="header-rule" aria-hidden="true" />
         <button type="button" onClick={() => { void signOut(); }} disabled={loggingOut}><LogOut size={18} /> <span>{loggingOut ? 'Logging out…' : 'Log out'}</span></button>
@@ -103,7 +110,8 @@ export function BookshelfPage() {
         }}>
         {items.map((diary) => <DiaryBook key={diary.id} diary={diary} imageWidth={layout.imageBookWidth}
           imageHeight={layout.bookHeight} onOpen={(rect) => open(diary, rect)}
-          onAction={(mode, returnFocus) => setEditor({ mode, diary, returnFocus })} />)}
+          onAction={(mode, returnFocus) => mode === 'export' ? setExportDialog({ diary: diary.id, returnFocus })
+            : setEditor({ mode, diary, returnFocus })} />)}
         <div className="new-book-slot" style={{ width: layout.solidWidth, height: layout.bookHeight }}>
           <button className="new-book" type="button" onClick={(event) => setEditor({ mode: 'create', returnFocus: event.currentTarget })}>
             <Plus size={38} strokeWidth={1.3} /><span>New diary</span>
@@ -116,6 +124,7 @@ export function BookshelfPage() {
       <button aria-label="Next shelf" disabled={current === pages - 1} onClick={() => turn(1)}><ArrowRight size={20} /></button>
     </nav>}
     <Link className="shelf-recovery-link" to="/vault/recover?mode=rotate">Rotate recovery key</Link>
+    {user && !user.isEmailVerified && <Link className="shelf-verification-link" to="/settings?tab=security">Verify email</Link>}
     {library.offline && <p className="shelf-error" role="status">Showing encrypted cached diaries while offline.</p>}
     {error && <p className="shelf-error" role="alert">{error}</p>}
     {editor?.mode === 'personalise' && editor.diary?.metadata && <PersonalisationStudio
@@ -123,6 +132,8 @@ export function BookshelfPage() {
       returnFocus={editor.returnFocus} onClose={() => setEditor(null)} />}
     {editor && editor.mode !== 'personalise' && <DiaryEditorDialog mode={editor.mode} diary={editor.diary} returnFocus={editor.returnFocus}
       onCreated={() => setPage(Math.floor(library.diaries.length / booksPerShelf))} onClose={() => setEditor(null)} />}
+    {exportDialog && <ExportBackupDialog diaryId={exportDialog.diary} returnFocus={exportDialog.returnFocus}
+      onClose={() => setExportDialog(null)} />}
     {lift?.diary.metadata && <>
       <motion.div className="desk-transition" initial={{ opacity: 0 }} animate={{ opacity: 1 }}
         transition={{ duration: .65, delay: .25 }} />

@@ -5,7 +5,8 @@ import { diaryAssets } from '../assets/images/diaryAssets';
 import { getAuthOverlayBounds } from '../components/diary/diaryLayout';
 import { WebGLErrorBoundary } from '../components/common/WebGLErrorBoundary';
 import { useReducedMotion } from '../hooks/useReducedMotion';
-import { displayDate, type EntryDocument } from './entry';
+import { type EntryDocument } from './entry';
+import { useDisplayDate } from '../account/useDisplayDate';
 import { safeClipboard, writingExtensions } from './editorExtensions';
 import { WritingToolbar } from './WritingToolbar';
 import { snapshotPage } from './pageSnapshot';
@@ -52,6 +53,7 @@ type Props = {
   onChange: (document: EntryDocument) => void; onEditor?: (editor: Editor | null) => void; disabled?: boolean;
 };
 export function WritingSurface({ initial, cover, coverTitle, photoStore, navigation, onChange, onEditor, personalisation, playSound, ownershipVisible = false, setOwnershipVisible = () => {}, disabled = false }: Props) {
+  const displayDate = useDisplayDate();
   const reduced = useReducedMotion();
   const documentRef = useRef(initial);
   const [documentState, setDocumentState] = useState(initial);

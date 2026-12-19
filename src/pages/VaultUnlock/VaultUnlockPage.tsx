@@ -12,7 +12,8 @@ export function VaultUnlockPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const requested: unknown = (location.state as { returnTo?: unknown } | null)?.returnTo;
-  const returnTo = typeof requested === 'string' && /^\/diary\/[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requested)
+  const returnTo = typeof requested === 'string' && (/^\/diary\/[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requested) ||
+    /^\/settings(?:\?tab=(?:profile|security|privacy|sessions|storage|backup|preferences|delete))?$/.test(requested))
     ? requested : '/bookshelf';
   const { status, error: statusError, retry } = useVaultStatus();
   const startTask = useVaultTask();

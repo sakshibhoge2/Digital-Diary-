@@ -15,7 +15,8 @@ function publicEntry(row: { entryId: string; encryptedPayload: string; iv: strin
     encryptionVersion: row.encryptionVersion, revision: row.revision };
 }
 // Mounted after the authenticated diary router and the global CSRF middleware.
-export const entryRouter = Router({ mergeParams: true });
+export function createEntryRouter(staging = false) {
+const entryRouter = Router({ mergeParams: true });
 entryRouter.use(rateLimit({
   ...rateLimitStorage("entry-user"),
   windowMs: 15 * 60 * 1000, limit: 900, standardHeaders: "draft-7", legacyHeaders: false,
@@ -29,7 +30,9 @@ entryRouter.use(async (req, res, next) => {
   if (["POST", "PATCH"].includes(req.method) && req.get("X-Expected-Account") !== ownerId) {
     return fail(res, 409, "ACCOUNT_CHANGED", "Your account session changed. Sign in again.");
   }
-  if (!await Diary.exists({ diaryId: diary.data, ownerId })) return fail(res, 404, "DIARY_NOT_FOUND", "Diary not found.");
+  if (!await Diary.exists({ diaryId: diary.data, ownerId, restoreState: staging ? "staging" : { $ne: "staging" } })) {
+    return fail(res, 404, "DIARY_NOT_FOUND", "Diary not found.");
+  }
   next();
 });
 entryRouter.use("/:entryId/attachments", attachmentRouter);
@@ -91,3 +94,6 @@ entryRouter.patch("/:entryId", async (req, res) => {
   }
   res.json({ entry: publicEntry(entry) });
 });
+return entryRouter;
+}
+export const entryRouter = createEntryRouter();

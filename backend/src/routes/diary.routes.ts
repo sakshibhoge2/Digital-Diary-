@@ -44,7 +44,7 @@ diaryRouter.get("/", async (req, res) => {
   if (!query.success) return fail(res, 400, "INVALID_QUERY", "Invalid shelf request.");
   const { cursor, limit } = query.data;
   const rows = await Diary.find({
-    ownerId: req.session.auth!.userId, ...(cursor ? { _id: { $gt: cursor } } : {}),
+    ownerId: req.session.auth!.userId, restoreState: { $ne: "staging" }, ...(cursor ? { _id: { $gt: cursor } } : {}),
   }).sort({ _id: 1 }).limit(limit + 1).lean();
   const hasMore = rows.length > limit;
   if (hasMore) rows.pop();
@@ -66,7 +66,7 @@ diaryRouter.post("/", async (req, res) => {
 diaryRouter.get("/:diaryId", async (req, res) => {
   const id = diaryIdSchema.safeParse(req.params.diaryId);
   if (!id.success) return fail(res, 400, "INVALID_DIARY", "Invalid diary identifier.");
-  const diary = await Diary.findOne({ diaryId: id.data, ownerId: req.session.auth!.userId }).lean();
+  const diary = await Diary.findOne({ diaryId: id.data, ownerId: req.session.auth!.userId, restoreState: { $ne: "staging" } }).lean();
   if (!diary) return fail(res, 404, "DIARY_NOT_FOUND", "Diary not found.");
   res.json({ diary: publicDiary(diary) });
 });
@@ -76,11 +76,11 @@ diaryRouter.patch("/:diaryId", async (req, res) => {
   if (!id.success || !body.success) return fail(res, 400, "INVALID_DIARY", "Invalid encrypted diary.");
   const { expectedRevision, ...fields } = body.data;
   const diary = await Diary.findOneAndUpdate(
-    { diaryId: id.data, ownerId: req.session.auth!.userId, revision: expectedRevision },
+    { diaryId: id.data, ownerId: req.session.auth!.userId, revision: expectedRevision, restoreState: { $ne: "staging" } },
     { $set: fields, $inc: { revision: 1 } }, { returnDocument: "after", runValidators: true },
   ).lean();
   if (!diary) {
-    const exists = await Diary.exists({ diaryId: id.data, ownerId: req.session.auth!.userId });
+    const exists = await Diary.exists({ diaryId: id.data, ownerId: req.session.auth!.userId, restoreState: { $ne: "staging" } });
     return exists ? fail(res, 409, "REVISION_CONFLICT", "This diary changed. Reload and try again.")
       : fail(res, 404, "DIARY_NOT_FOUND", "Diary not found.");
   }

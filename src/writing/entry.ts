@@ -37,10 +37,16 @@ export function newEntry(date = localDate(), settings?: Personalisation): EntryD
     ...(layout === 'blank' || layout === 'dotted' ? { paper: layout } : {}),
     preferences: h ? { font: h.font, size: h.size, ink: h.ink } : { font: 'Caveat', size: 24, ink: '#182B52' } };
 }
-export function displayDate(value: string) {
+export function displayDate(value: string, format: 'long' | 'day-first' | 'month-first' | 'iso' = 'long', language?: string) {
   const parts = dateParts(value);
-  return parts ? new Intl.DateTimeFormat(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
-    .format(localCalendarDate(...parts)) : 'Date unknown';
+  if (!parts) return 'Date unknown';
+  if (format === 'iso') return value;
+  if (format === 'day-first' || format === 'month-first') {
+    const [y, m, d] = value.split('-');
+    return (format === 'day-first' ? [d, m, y] : [m, d, y]).join('/');
+  }
+  return new Intl.DateTimeFormat(language, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
+    .format(localCalendarDate(...parts));
 }
 export function hasWriting(doc: EntryDocument): boolean {
   const hasText = (n: JSONContent): boolean => n.type === 'signature' || !!n.text?.trim() || !!n.content?.some(hasText);
