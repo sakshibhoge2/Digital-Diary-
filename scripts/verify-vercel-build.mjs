@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
+import { readFile, readdir } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -18,12 +18,25 @@ function destination(pathname) {
   return null;
 }
 
-for (const path of ['/login', '/register', '/bookshelf', '/settings', '/account/forgot', '/account/action',
+for (const path of ['/login', '/register', '/privacy', '/terms', '/help', '/about', '/bookshelf', '/settings', '/account/forgot', '/account/action',
   '/account/delete', '/account/deleted', '/vault/setup', '/vault/unlock', '/vault/recover', '/diary/example']) {
   assert.ok(destination(path)?.startsWith('/index.html'), `Missing SPA rewrite for ${path}`);
 }
 assert.ok((await readFile(resolve(output, 'static/index.html'), 'utf8')).includes('<div id="root">'));
-for (const path of ['/api/health', '/api/health/ready', '/api/auth/csrf', '/api/account', '/api/account/sessions', '/api/account/forgot-password', '/api/restores', '/api/restores/example/complete', '/api/diaries/example/entries',
+for (const asset of ['favicon.svg', 'robots.txt', '404.html']) await readFile(resolve(output, 'static', asset));
+const headerFor = (path, name) => config.routes.find((route) => route.src && route.headers?.[name] &&
+  new RegExp(route.src).test(path))?.headers[name];
+for (const path of ['/bookshelf', '/settings', '/vault/unlock', '/diary/example', '/account/forgot', '/api/health']) {
+  assert.equal(headerFor(path, 'X-Robots-Tag'), 'noindex, nofollow', `Missing indexing protection for ${path}`);
+}
+assert.equal(headerFor('/privacy', 'X-Robots-Tag'), undefined);
+for (const file of await readdir(resolve(output, 'static/assets'))) {
+  if (file.endsWith('.js')) {
+    assert.doesNotMatch(await readFile(resolve(output, 'static/assets', file), 'utf8'),
+      /(?:localhost|127\.0\.0\.1):5000/, `Local API destination in ${file}`);
+  }
+}
+for (const path of ['/api/health', '/api/health/ready', '/api/auth/csrf', '/api/account', '/api/account/email-status', '/api/account/sessions', '/api/account/forgot-password', '/api/restores', '/api/restores/example/complete', '/api/diaries/example/entries',
   '/api/diaries/example/entries/example/attachments/example/thumbnail']) {
   assert.ok(destination(path)?.startsWith('/api/dispatch?'), `Missing API rewrite for ${path}`);
 }
@@ -34,8 +47,8 @@ try {
   const uri = mongo.getUri();
   assert.equal(new URL(uri).hostname, '127.0.0.1');
   Object.assign(process.env, {
-    VERCEL: '', NODE_ENV: 'development', MONGODB_URI: uri, MONGODB_DNS_SERVERS: '',
-    SESSION_SECRET: randomBytes(48).toString('base64url'), CLIENT_URL: 'https://diary.example.test',
+    VERCEL: '', VERCEL_ENV: '', NODE_ENV: 'production', MONGODB_URI: uri, MONGODB_DNS_SERVERS: '',
+    SESSION_SECRET: randomBytes(48).toString('base64url'), CLIENT_URL: 'http://localhost:5173',
     TRUST_PROXY_HOPS: '1', RESEND_API_KEY: '', EMAIL_FROM: '', DOTENV_CONFIG_PATH: resolve(output, 'no-env-file'),
   });
   const handlerPath = resolve(output, 'functions/api/dispatch.func/api/dispatch.js');
@@ -61,7 +74,7 @@ try {
   let cookie = '';
   async function request(path, options = {}) {
     const response = await fetch(base + path, { ...options, headers: {
-      'X-Forwarded-Proto': 'https', Origin: 'https://diary.example.test',
+      'X-Forwarded-Proto': 'https', Origin: 'https://digital-diary-five-sandy.vercel.app',
       ...(cookie ? { Cookie: cookie } : {}), ...options.headers,
     } });
     const next = response.headers.getSetCookie()[0];
@@ -88,15 +101,11 @@ try {
   const envelope = () => ({ encryptedPayload: randomBytes(64).toString('base64url'),
     iv: randomBytes(12).toString('base64url'), encryptionVersion: 1 });
   const headers = { 'Content-Type': 'application/json', 'X-CSRF-Token': token, 'X-Expected-Account': account };
-  const contextKey = Symbol.for('@vercel/request-context'), background = [];
-  globalThis[contextKey] = { get: () => ({ waitUntil: (task) => background.push(task) }) };
-  try {
-    const reset = await request('/api/account/forgot-password', { method: 'POST', headers,
-      body: JSON.stringify({ email: 'artifact@example.test' }) });
-    assert.equal(reset.status, 200);
-    assert.equal(background.length, 1);
-    await Promise.all(background);
-  } finally { delete globalThis[contextKey]; }
+  assert.deepEqual((await request('/api/account/email-status')).body, { emailConfigured: false });
+  const reset = await request('/api/account/forgot-password', { method: 'POST', headers,
+    body: JSON.stringify({ email: 'artifact@example.test' }) });
+  assert.equal(reset.status, 503);
+  assert.equal(reset.body.error.code, 'EMAIL_DELIVERY_UNAVAILABLE');
   const metadata = envelope();
   assert.equal((await request('/api/diaries', { method: 'POST', headers,
     body: JSON.stringify({ diaryId: diary, encryptedMetadata: metadata.encryptedPayload, iv: metadata.iv, encryptionVersion: 1 }) })).status, 201);
@@ -104,13 +113,13 @@ try {
   const full = randomBytes(512), thumb = randomBytes(64), prefix = Buffer.alloc(4); prefix.writeUInt32BE(full.length);
   const upload = await fetch(base + path, { method: 'POST', headers: {
     ...headers, 'Content-Type': 'application/octet-stream', 'X-Forwarded-Proto': 'https',
-    Origin: 'https://diary.example.test', Cookie: cookie, 'X-Attachment-Id': attachment,
+    Origin: 'https://digital-diary-five-sandy.vercel.app', Cookie: cookie, 'X-Attachment-Id': attachment,
     'X-Photo-IV': randomBytes(12).toString('base64url'), 'X-Thumbnail-IV': randomBytes(12).toString('base64url'),
     'X-Encryption-Version': '1',
   }, body: Buffer.concat([prefix, full, thumb]) });
   assert.equal(upload.status, 201);
   const download = await fetch(base + path + '/' + attachment + '/thumbnail', { headers: {
-    'X-Forwarded-Proto': 'https', Origin: 'https://diary.example.test', Cookie: cookie,
+    'X-Forwarded-Proto': 'https', Origin: 'https://digital-diary-five-sandy.vercel.app', Cookie: cookie,
   } });
   assert.equal(download.status, 200); assert.deepEqual(Buffer.from(await download.arrayBuffer()), thumb);
   assert.equal((await request('/api/diaries/' + diary + '/entries', { method: 'POST', headers,

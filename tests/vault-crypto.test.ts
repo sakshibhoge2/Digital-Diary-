@@ -6,15 +6,19 @@ import { decryptText, encryptText } from '../src/crypto/encryption';
 import { fromBase64Url, toBase64Url } from '../src/crypto/encoding';
 import { changeVaultPassphrase, createVault, recoverVault, rotateRecoveryKey, unlockVault, validateEnvelope } from '../src/crypto/keyManagement';
 import { formatRecoveryKey, parseRecoveryKey } from '../src/crypto/recovery';
+import { estimatePassphrase } from '../src/crypto/passphraseEstimator';
 
 // Exercise the real Argon2id implementation with a worker stand-in in Node.
 class TestWorker {
-  onmessage?: (event: { data: { bytes?: Uint8Array; error?: boolean } }) => void;
+  onmessage?: (event: { data: { bytes?: Uint8Array; score?: number; error?: boolean } }) => void;
   onerror?: () => void;
   terminate() {}
-  postMessage(input: { passphrase: string; salt: Uint8Array<ArrayBuffer>; parameters: typeof KDF_V1 }) {
+  postMessage(input: string | { passphrase: string; salt: Uint8Array<ArrayBuffer>; parameters: typeof KDF_V1 }) {
     queueMicrotask(() => {
-      try { this.onmessage?.({ data: { bytes: deriveArgon2id(input.passphrase, input.salt, input.parameters) } }); }
+      try {
+        this.onmessage?.({ data: typeof input === 'string' ? { score: estimatePassphrase(input) }
+          : { bytes: deriveArgon2id(input.passphrase, input.salt, input.parameters) } });
+      }
       catch { this.onmessage?.({ data: { error: true } }); }
     });
   }

@@ -5,7 +5,7 @@ import { diaryAssets } from '../assets/images/diaryAssets';
 import { accountService } from './service';
 import type { AccountData } from './types';
 import { ProfileSection, SecuritySection, PrivacySection, SessionsSection, StorageSection, BackupSection, PreferencesSection } from './AccountSections';
-import { ExportBackupDialog } from '../export/ExportBackupDialog';
+import { ExportBackupDialog, ToolSuspense } from '../components/common/LazyTools';
 import { useAuth } from '../hooks/useAuth';
 import './account.css';
 
@@ -48,6 +48,7 @@ export function AccountCentre() {
           {tab === 'profile' && <ProfileSection data={data} refresh={refresh} />}
           {tab === 'security' && <SecuritySection data={data} refresh={refresh} />}
           {tab === 'privacy' && <PrivacySection initial={data.preferences} saved={refresh} />}
+          {tab === 'privacy' && <p><Link to="/privacy">Read the privacy notice</Link> · <Link to="/help">Help</Link></p>}
           {tab === 'sessions' && <SessionsSection />}
           {tab === 'storage' && <StorageSection />}
           {tab === 'backup' && <BackupSection data={data} open={(mode, element) => { focus.current = element; setExportMode(mode); }} />}
@@ -57,7 +58,7 @@ export function AccountCentre() {
         </>}
       </section>
     </div>
-    {exportMode && <ExportBackupDialog initialMode={exportMode} returnFocus={focus.current}
-      onClose={() => { setExportMode(null); refresh(); }} />}
+    {exportMode && <ToolSuspense><ExportBackupDialog initialMode={exportMode} returnFocus={focus.current}
+      onClose={() => { setExportMode(null); refresh(); }} /></ToolSuspense>}
   </main>;
 }

@@ -10,7 +10,7 @@ test('Vercel handler and shared rate counters use isolated MongoDB', async (t) =
   const uri = mongo.getUri();
   assert.equal(new URL(uri).hostname, '127.0.0.1');
   Object.assign(process.env, {
-    VERCEL: '', NODE_ENV: 'development', MONGODB_URI: uri, MONGODB_DNS_SERVERS: '',
+    VERCEL: '', VERCEL_ENV: 'preview', NODE_ENV: 'development', MONGODB_URI: uri, MONGODB_DNS_SERVERS: '',
     SESSION_SECRET: randomBytes(48).toString('base64url'), CLIENT_URL: 'https://diary.example.test',
     TRUST_PROXY_HOPS: '1',
   });

@@ -25,9 +25,9 @@ export function DiaryBook({
 }) {
   return (
     <group>
-      <BackCover />
+      <BackCover cover={selectedCover} />
       <PaperStack isOpen={isOpen} />
-      <Spine />
+      <Spine cover={selectedCover} />
       <RibbonBookmark isOpen={isOpen} personalisation={personalisation} />
       <DiaryCover coverRef={coverRef} isOpen={isOpen} onOpen={onOpen} selectedCover={selectedCover} selectedTitle={selectedTitle} personalisation={personalisation} />
     </group>

@@ -2,21 +2,27 @@
 
 Open **Account and privacy settings** on the bookshelf. The notebook contains profile, security, privacy, sessions, storage, backup, preferences and deletion sections. The login screen also links to password reset.
 
-## Email setup
+## Production on the free Vercel URL
+
+The production origin is `https://digital-diary-five-sandy.vercel.app`. On Vercel Production the backend uses this origin for CORS, CSRF and account links. Set `MONGODB_URI` and `SESSION_SECRET` in Vercel as described in the [deployment guide](../README.md). `CLIENT_URL` can be set to the same origin. Leave `RESEND_API_KEY` and `EMAIL_FROM` unset or blank when no sending domain is available.
+
+Registration and login work without email verification. With email delivery unconfigured, the application disables verification resends, email changes and email-based password recovery. Signed-in users can still change their password using their current password. Vault recovery uses the vault passphrase or recovery key after account sign-in. A recovery key cannot reset a forgotten login password. There is no email-based login recovery in this mode.
+
+## Optional email setup
 
 Use a Resend account and verify a sending domain in the Resend dashboard. Add the DNS records supplied by Resend at the domain's DNS provider and wait for verification. Create a sending API key with the narrowest available permissions. See the [Resend domain guide](https://resend.com/docs/dashboard/domains/introduction) and [email API](https://resend.com/docs/api-reference/emails/send-email).
 
-Set these server-side variables in the intended Vercel environment, then redeploy when ready.
+If email delivery is desired later, set these server-side variables in the intended Vercel environment, then redeploy when ready.
 
 | Variable | Format |
 | --- | --- |
 | `RESEND_API_KEY` | Resend API key, server-side only |
 | `EMAIL_FROM` | A sender address on the verified domain, optionally `Dear Diary <diary@your-domain.example>` |
-| `CLIENT_URL` | The exact HTTPS origin, such as `https://digital-diary-five-sandy.vercel.app` |
+| `CLIENT_URL` | Optional on Vercel Production. Set the exact HTTPS origin for a separately configured preview. |
 | `MONGODB_URI` | Existing Atlas connection string for the `DearDiary` database |
 | `SESSION_SECRET` | Existing persistent random session secret, at least 32 characters |
 
-Never prefix secrets with `VITE_`. See [Vercel environment variables](https://vercel.com/docs/environment-variables). Local development may leave the email variables blank. The interface reports that delivery is unavailable when unconfigured. Email verification is optional for new and existing accounts. Unverified users can request another verification from Account Security.
+Never prefix secrets with `VITE_`. See [Vercel environment variables](https://vercel.com/docs/environment-variables). Email verification remains optional for new and existing accounts. When delivery is configured, unverified users can request another verification from Account Security.
 
 Run `npm run preview:account-email` to generate fictional HTML previews in `test-results/phase-20/email-preview/`. The command never sends email.
 

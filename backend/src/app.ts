@@ -1,5 +1,5 @@
 import cors from "cors";
-import express, { type ErrorRequestHandler } from "express";
+import express, { type ErrorRequestHandler, type RequestHandler } from "express";
 import { rateLimit } from "express-rate-limit";
 import session from "express-session";
 import helmet from "helmet";
@@ -17,6 +17,10 @@ import { restoreRouter } from "./routes/restore.routes.js";
 import { accountRouter } from "./routes/account.routes.js";
 import { accountWriteLease } from "./middleware/account-write-lease.js";
 
+const rateLimited: RequestHandler = (_req, res) => {
+  res.status(429).json({ error: { code: "TOO_MANY_ATTEMPTS", message: "Too many requests. Please try again later." } });
+};
+
 export function createApp(sessionStore?: session.Store) {
   if (env.NODE_ENV === "production" && !sessionStore) {
     throw new Error("A persistent session store is required in production");
@@ -29,17 +33,17 @@ export function createApp(sessionStore?: session.Store) {
   app.use(cors({ origin: env.CLIENT_URL, credentials: true }));
   app.use(["/health", "/api/health"], healthRouter);
   app.use(["/api/vault", "/api/diaries", "/api/account"], (_req, res, next) => { res.setHeader("Cache-Control", "no-store"); next(); });
-  // CSRF refreshes accompany autosaves. Keep them and logout available when
-  // the general API quota is exhausted, with their own bounded IP quota.
-  app.use(["/api/auth/csrf", "/api/auth/logout"], rateLimit({
+  // Session checks and CSRF refreshes can occur in several open tabs. Keep
+  // these and logout in a separate bounded bucket from the general API.
+  app.use(["/api/auth/csrf", "/api/auth/logout", "/api/auth/me"], rateLimit({
     ...rateLimitStorage("session-ip"), windowMs: 15 * 60 * 1000, limit: 2000,
-    standardHeaders: "draft-7", legacyHeaders: false,
+    standardHeaders: "draft-7", legacyHeaders: false, handler: rateLimited,
   }));
   const entryPath = /^\/(?:diaries|restores)\/[^/]+\/entries(?:\/|$)/;
   // Autosave has its own IP and account limits so regular writing does not exhaust the general API quota.
   app.use(/^\/api\/diaries\/[^/]+\/entries(?:\/|$)/, rateLimit({
     ...rateLimitStorage("entry-ip"),
-    windowMs: 15 * 60 * 1000, limit: 1200, standardHeaders: "draft-7", legacyHeaders: false,
+    windowMs: 15 * 60 * 1000, limit: 1200, standardHeaders: "draft-7", legacyHeaders: false, handler: rateLimited,
   }));
   app.use("/api", rateLimit({
     ...rateLimitStorage("api-ip"),
@@ -47,7 +51,8 @@ export function createApp(sessionStore?: session.Store) {
     limit: 100,
     standardHeaders: "draft-7",
     legacyHeaders: false,
-    skip: (req) => entryPath.test(req.path) || /^\/auth\/(?:csrf|logout)\/?$/.test(req.path),
+    handler: rateLimited,
+    skip: (req) => entryPath.test(req.path) || /^\/auth\/(?:csrf|logout|me)\/?$/.test(req.path),
   }));
   const entryJson = express.json({ limit: "720kb" });
   const diaryJson = express.json({ limit: "720kb" });

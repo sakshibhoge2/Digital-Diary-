@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { accountMutation } from './service';
+import { accountMutation, accountService } from './service';
 import { ApiError } from '../services/api';
 import './account.css';
 
@@ -11,6 +11,17 @@ export function AccountPublic({ mode }: { mode: 'forgot' | 'action' }) {
   });
   const [email, setEmail] = useState(''), [password, setPassword] = useState(''), [confirm, setConfirm] = useState('');
   const [busy, setBusy] = useState(false), [message, setMessage] = useState(''), [error, setError] = useState('');
+  const [emailStatus, setEmailStatus] = useState<'checking' | 'available' | 'unconfigured' | 'error'>('checking');
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    if (mode !== 'forgot') return;
+    const controller = new AbortController();
+    setEmailStatus('checking');
+    accountService.emailStatus(controller.signal).then(({ emailConfigured }) => {
+      if (!controller.signal.aborted) setEmailStatus(emailConfigured === true ? 'available' : 'unconfigured');
+    }).catch(() => { if (!controller.signal.aborted) setEmailStatus('error'); });
+    return () => controller.abort();
+  }, [mode, attempt]);
   // Remove the bearer token from the address bar after capturing it in memory.
   useEffect(() => {
     if (mode === 'action' && window.location.hash) window.history.replaceState(window.history.state, '', window.location.pathname);
@@ -33,13 +44,17 @@ export function AccountPublic({ mode }: { mode: 'forgot' | 'action' }) {
     } catch (e) { setError(e instanceof ApiError || e instanceof Error ? e.message : 'Please try again.'); }
     finally { setBusy(false); }
   }
-  const valid = mode === 'forgot' || (['reset', 'verify', 'change'].includes(link.type ?? '') && !!link.token);
+  const valid = mode === 'forgot' ? emailStatus === 'available'
+    : (['reset', 'verify', 'change'].includes(link.type ?? '') && !!link.token);
   return <main className="account-public"><section className="account-paper">
     <p className="account-eyebrow">Dear Diary</p>
     <h1>{mode === 'forgot' ? 'Forgot password' : link.type === 'reset' ? 'Reset login password' : 'Verify email'}</h1>
     <p>{mode === 'forgot' || link.type === 'reset'
       ? 'Your vault passphrase or recovery key is still required to open encrypted memories.' : 'Confirm this email address to continue.'}</p>
-    {!valid && <p role="alert">This link is invalid or expired.</p>}
+    {mode === 'forgot' && emailStatus === 'checking' && <p role="status">Checking email recovery availability…</p>}
+    {mode === 'forgot' && emailStatus === 'unconfigured' && <p role="status">Email password recovery is unavailable on this deployment. You can change your login password while signed in. Your vault recovery key works after signing in.</p>}
+    {mode === 'forgot' && emailStatus === 'error' && <p role="alert">Unable to check email recovery availability. <button type="button" onClick={() => setAttempt((n) => n + 1)}>Try again</button></p>}
+    {mode === 'action' && !valid && <p role="alert">This link is invalid or expired.</p>}
     {valid && !message && <form onSubmit={submit}>
       {mode === 'forgot' && <label>Email address<input type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} /></label>}
       {mode === 'action' && link.type === 'reset' && <>

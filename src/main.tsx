@@ -7,6 +7,7 @@ import { AuthProvider } from './context/AuthContext';
 import { VaultProvider } from './context/VaultContext';
 import { PreferencesProvider, useAccountPreferences } from './account/PreferencesContext';
 import './styles/index.css';
+import './styles/fonts.css';
 
 function Experience() {
   const { preferences } = useAccountPreferences();

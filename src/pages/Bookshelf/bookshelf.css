@@ -96,3 +96,49 @@
   .detail-spread:not(.detail-spread--fallback) { flex-direction: column; justify-content: center; gap: 12px; }
   .detail-spread:not(.detail-spread--fallback) > div { flex: 0 0 auto; }
 }
+
+/* The photograph stays behind the transparent, demand-rendered book scene. */
+.shelf-scene { isolation: isolate; }
+.shelf-desk-layer, .physical-shelf-canvas { position: absolute; inset: 0; pointer-events: none; }
+.shelf-desk-layer { z-index: 1; isolation: isolate; background: #745039; }
+.physical-shelf-canvas { z-index: 2; }
+.shelf-header, .shelf-heading, .shelf-row, .shelf-notice, .shelf-pagination,
+.shelf-recovery-link, .new-diary-button, .shelf-empty { z-index: 3; }
+.shelf-row { display: block; touch-action: pan-y; }
+.spine-control { position: absolute; }
+.spine-control .book-face { inset: 0; width: 100%; height: 100%; border-radius: 3px; }
+.spine-control .book-face:focus-visible { outline: 2px solid #ffda89; outline-offset: 2px; }
+.book-face--fallback { background: linear-gradient(90deg, #392016, #805032 45%, #492817) !important;
+  border-top: 3px double #c59751 !important; border-bottom: 3px double #c59751 !important; color: #ffe0a0; }
+.book-face--fallback span { position: absolute; top: 50%; left: 50%; width: max-content; max-width: 190px;
+  transform: translate(-50%, -50%) rotate(-90deg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font: 600 18px/1 "Cormorant Garamond", "Noto Serif Devanagari", Georgia, serif; }
+.spine-control .book-menu-trigger { position: absolute; top: -34px; left: 50%; transform: translateX(-50%);
+  width: 32px; height: 32px; opacity: 0; z-index: 4; }
+.spine-control:hover .book-menu-trigger, .spine-control:focus-within .book-menu-trigger,
+.spine-control .book-menu-trigger[aria-expanded=true] { opacity: 1; }
+.spine-tooltip { position: absolute; bottom: calc(100% + 39px); left: 50%; transform: translateX(-50%);
+  max-width: min(260px, 70vw); width: max-content; padding: 4px 10px; border-radius: 4px;
+  background: #432719; color: #ffe8b9; font: 500 17px/1.2 "Cormorant Garamond", "Noto Serif Devanagari", Georgia, serif;
+  pointer-events: none; box-shadow: 0 2px 8px #3b201a44; }
+.spine-actions-menu { position: fixed; z-index: 8; min-width: 160px; }
+.new-diary-button { position: absolute; right: max(3.2%, env(safe-area-inset-right)); bottom: max(12px, env(safe-area-inset-bottom));
+  display: flex; align-items: center; gap: 5px; min-height: 39px; padding: 5px 13px; border: 1px solid #d3ad70;
+  border-radius: 5px; color: #fff0d1; background: #59351f; cursor: pointer; font: 600 18px/1 var(--font-display); }
+.new-diary-button:hover, .new-diary-button:focus-visible { background: #704629; }
+.shelf-empty { position: absolute; width: 100%; top: 53%; text-align: center; font: 500 clamp(20px, 2.4vw, 34px)/1.2 var(--font-display); }
+.shelf-scene--moving .shelf-header, .shelf-scene--moving .shelf-heading,
+.shelf-scene--moving .shelf-pagination, .shelf-scene--moving .new-diary-button,
+.shelf-scene--moving .shelf-recovery-link { opacity: 0; pointer-events: none; transition: opacity .4s ease 1.3s; }
+@media (hover: none) { .spine-control .book-menu-trigger { opacity: 1; width: 30px; height: 30px; } .spine-tooltip { display: none; } }
+@media (max-width: 600px) {
+  .shelf-pagination { bottom: 55px; }
+  .new-diary-button { right: 10px; bottom: 8px; min-height: 36px; font-size: 16px; }
+}
+.shelf-header, .shelf-heading, .shelf-pagination, .new-diary-button, .shelf-recovery-link { transition: opacity .4s ease; }
+.shelf-scene--moving .shelf-header, .shelf-scene--moving .shelf-heading,
+.shelf-scene--moving .shelf-pagination, .shelf-scene--moving .new-diary-button,
+.shelf-scene--moving .shelf-recovery-link { transition-delay: 1.3s; }
+.shelf-scene:has(.diary-presentation) { isolation: isolate; }
+.diary-presentation { position: fixed; inset: 0; isolation: isolate; z-index: 50; background: #745039; pointer-events: none; }
+.diary-presentation__scene { position: absolute; inset: 0; }

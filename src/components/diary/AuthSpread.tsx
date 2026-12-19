@@ -101,7 +101,7 @@ function EmailField({ id, value, onChange, error, disabled }: {
 function WelcomeCopy() {
   return (
     <div className="welcome-copy">
-      <p className="welcome-script">Welcome to<br />your little world.</p>
+      <p className="welcome-script">Welcome to{' '}<br />your little world.</p>
       <img className="welcome-rose" src={diaryAssets.rose} alt="" aria-hidden="true" draggable={false} />
       <p className="welcome-description">A place for your thoughts, your memories, and everything you never said out loud.</p>
     </div>
@@ -129,8 +129,23 @@ export function AuthSpread({
   const [errors, setErrors] = useState<FieldErrors>({});
   const [feedback, setFeedback] = useState('');
   const [pending, setPending] = useState(false);
+  const [moreFormContent, setMoreFormContent] = useState(false);
+  const formPageRef = useRef<HTMLDivElement>(null);
   const submitting = useRef(false);
   const previousMode = useRef(mode);
+
+  useEffect(() => {
+    const page = formPageRef.current;
+    if (!page || !isSmall) { setMoreFormContent(false); return; }
+    const update = () => setMoreFormContent(page.scrollHeight - page.clientHeight - page.scrollTop > 2);
+    const observer = new ResizeObserver(update);
+    observer.observe(page);
+    const contents = page.querySelector('.form-page-inner');
+    if (contents) observer.observe(contents);
+    page.addEventListener('scroll', update);
+    update();
+    return () => { observer.disconnect(); page.removeEventListener('scroll', update); };
+  }, [isSmall, mode, feedback, errors]);
 
   useEffect(() => {
     const manageDialogKeys = (event: KeyboardEvent) => {
@@ -250,7 +265,7 @@ export function AuthSpread({
 
       <div className="page-seam" aria-hidden="true" />
 
-      <div className="form-page" aria-live="polite" inert={isTurning || isOpening} aria-hidden={isTurning || isOpening}>
+      <div id={`${prefix}-form-page`} ref={formPageRef} className="form-page" aria-live="polite" inert={isTurning || isOpening} aria-hidden={isTurning || isOpening}>
         <aside className="mobile-welcome">
           <WelcomeCopy />
         </aside>
@@ -330,6 +345,11 @@ export function AuthSpread({
           </div>
         </div>
       </div>
+      {isSmall && moreFormContent && !isTurning && !isOpening && <button type="button" className="mobile-form-scroll"
+        aria-controls={`${prefix}-form-page`} onClick={() => {
+          const page = formPageRef.current;
+          if (page) page.scrollBy({ top: page.clientHeight * .75 });
+        }}>Scroll for more ↓</button>}
     </section>
   );
 }

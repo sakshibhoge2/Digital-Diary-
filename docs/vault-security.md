@@ -50,7 +50,7 @@ Temporary page-turn canvases and textures contain visible decrypted text in memo
 
 The design protects content against disclosure from a database snapshot when passphrases and recovery keys remain secret. It does not protect against weak passphrases and offline guessing, compromised devices, malicious extensions, XSS, or compromised frontend delivery. Code executing in the page can capture input, read decrypted content, or use a non-extractable key for cryptographic operations. TLS, strict content security policy, dependency review, safe rendering, secure deployment and independent review remain essential. Web Crypto requires HTTPS or a trustworthy local origin.
 
-Keep decrypted content out of URLs, persistent stores, analytics, logs and caches. Protected UI must unmount on lock. Browser history is not a security boundary, so routes must recheck the in-memory vault state. Clipboard managers and downloaded files may retain recovery keys. Bookshelf fonts are self-hosted. Other existing pages still load fonts from Google Fonts, exposing normal request metadata to that provider.
+Keep decrypted content out of URLs, persistent stores, analytics, logs and caches. Protected UI must unmount on lock. Browser history is not a security boundary, so routes must recheck the in-memory vault state. Clipboard managers and downloaded files may retain recovery keys. Application fonts are self-hosted.
 
 ## Migration
 

@@ -1,0 +1,7 @@
+User-agent: *
+Disallow: /bookshelf
+Disallow: /diary/
+Disallow: /vault/
+Disallow: /settings
+Disallow: /account/
+Disallow: /api/

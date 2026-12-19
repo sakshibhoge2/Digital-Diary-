@@ -10,7 +10,7 @@ import { defaultPersonalisation } from '../../personalisation/settings';
 
 export type EditorMode = 'create' | 'rename' | 'cover';
 export function DiaryEditorDialog({ mode, diary, onClose, onCreated, returnFocus }: {
-  mode: EditorMode; diary?: ShelfDiary; onClose: () => void; onCreated: () => void; returnFocus: HTMLElement | null;
+  mode: EditorMode; diary?: ShelfDiary; onClose: () => void; onCreated: (id: string) => void; returnFocus: HTMLElement | null;
 }) {
   const library = useDiaryLibrary();
   const { preferences } = useAccountPreferences();
@@ -43,7 +43,7 @@ export function DiaryEditorDialog({ mode, diary, onClose, onCreated, returnFocus
         personalisation.handwriting.font = preferences.defaultFont;
         personalisation.sound.effects = preferences.sound;
         personalisation.sound.writing = preferences.sound;
-        await library.create(id, { title: clean, cover, personalisation }); onCreated();
+        await library.create(id, { title: clean, cover, personalisation }); onCreated(id);
       }
       else if (diary?.metadata) await library.update(diary, { ...diary.metadata, title: clean, cover });
       onClose();

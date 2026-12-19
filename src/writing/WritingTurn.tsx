@@ -75,7 +75,7 @@ export function WritingTurn({ turn, mobile, height, done }: {
 }) {
   return <div className={'writing-turn' + (turn ? '' : ' writing-turn--idle')} aria-hidden="true">
     <WebGLErrorBoundary onError={done}><Suspense fallback={null}>
-      <Canvas orthographic frameloop="demand" shadows gl={{ alpha: true, antialias: true }}
+      <Canvas orthographic frameloop="demand" shadows="percentage" gl={{ alpha: true, antialias: true }}
         camera={{ position: [0, 10, 0], up: [0, 0, -1], near: .1, far: 40 }}>
         {turn && <Sheet key={turn.id} turn={turn} mobile={mobile} height={height} done={done} />}
       </Canvas>

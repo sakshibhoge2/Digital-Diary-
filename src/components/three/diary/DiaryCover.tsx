@@ -7,6 +7,7 @@ import { DIARY } from './dimensions';
 import { makeCurvedPageGeometry } from './PaperStack';
 import { covers, type CoverId } from '../../../bookshelf/covers';
 import { makeCoverArtwork } from '../../../bookshelf/coverArtwork';
+import { leatherColours } from '../../../bookshelf/bookTextures';
 import type { Personalisation } from '../../../personalisation/settings';
 
 const COVER_ASPECT = 1086 / 1448;
@@ -94,6 +95,7 @@ export function DiaryCover({
     result.translate(0, 0, -depth / 2);
     return result;
   }, []);
+  useEffect(() => () => { leftPage.dispose(); geometry.dispose(); }, [leftPage, geometry]);
   const hitRef = useRef<THREE.Mesh>(null);
 
   const artWidth = DIARY.height * COVER_ASPECT;
@@ -102,8 +104,8 @@ export function DiaryCover({
   return (
     <group ref={coverRef} position={[DIARY.hingeX, DIARY.coverCenterY, 0]}>
       <mesh geometry={geometry} rotation={[-Math.PI / 2, 0, 0]} castShadow receiveShadow>
-        <meshStandardMaterial attach="material-0" color="#583321" roughness={0.88} metalness={0.01} />
-        <meshStandardMaterial attach="material-1" color="#633b28" roughness={0.84} metalness={0.01} />
+        <meshStandardMaterial attach="material-0" color={selectedCover ? leatherColours[selectedCover] : '#583321'} roughness={0.88} metalness={0.01} />
+        <meshStandardMaterial attach="material-1" color={selectedCover ? leatherColours[selectedCover] : '#633b28'} roughness={0.84} metalness={0.01} />
       </mesh>
 
       <mesh position={[DIARY.coverCenterX, artworkY, 0]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={1}>

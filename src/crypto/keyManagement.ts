@@ -2,6 +2,7 @@ import { KDF_V1, validateKdf, type StoredVaultEnvelope, type VaultEnvelope } fro
 import { fromBase64Url, randomBytes, toBase64Url, utf8 } from './encoding';
 import { decryptBytes, encryptBytes, importAesKey } from './encryption';
 import { derivePassphraseKey } from './keyDerivation';
+import { estimatePassphraseAsync } from './passphraseStrength';
 import { formatRecoveryKey, generateRecoveryKey, parseRecoveryKey } from './recovery';
 
 const VAULT_RECORD = 'vault';
@@ -43,8 +44,7 @@ async function wrap(bytes: Uint8Array<ArrayBuffer>, key: CryptoKey, accountId: s
 
 async function passphraseWrap(bytes: Uint8Array<ArrayBuffer>, accountId: string, passphrase: string, signal?: AbortSignal) {
   if (!validatePassphrase(passphrase)) throw new WeakPassphraseError('Use at least 15 characters.');
-  const { estimatePassphrase } = await import('./passphraseEstimator');
-  if (estimatePassphrase(passphrase) < 3) throw new WeakPassphraseError('Choose a less predictable passphrase.');
+  if (await estimatePassphraseAsync(passphrase, signal) < 3) throw new WeakPassphraseError('Choose a less predictable passphrase.');
   const salt = randomBytes(16);
   const key = await derivePassphraseKey(passphrase, salt, KDF_V1, signal);
   const result = await wrap(bytes, key, accountId, 'passphrase-wrap');

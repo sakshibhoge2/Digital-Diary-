@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { CoverId } from './covers';
 import type { Personalisation } from '../personalisation/settings';
 import { coverDesign, coverLines, coverPositions, embossColours } from '../personalisation/coverDesign';
+import { graphemes } from './graphemes';
 
 // The supplied image includes transparent margins and a hanging ribbon.
 export function makeCoverArtwork(source: THREE.Texture, title: string, cover: CoverId, settings?: Personalisation) {
@@ -22,7 +23,7 @@ export function makeCoverArtwork(source: THREE.Texture, title: string, cover: Co
       const candidate = line ? line + ' ' + word : word;
       if (ctx.measureText(candidate).width <= 640) { line = candidate; continue; }
       if (line) { lines.push(line); line = ''; }
-      for (const char of Array.from(word)) {
+      for (const char of graphemes(word)) {
         if (line && ctx.measureText(line + char).width > 640) { lines.push(line); line = ''; }
         line += char;
       }

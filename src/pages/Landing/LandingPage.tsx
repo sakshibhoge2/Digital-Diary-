@@ -10,6 +10,9 @@ import { WebGLErrorBoundary } from '../../components/common/WebGLErrorBoundary';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
 import type { AuthMode } from '../../types/diary';
 import { diaryAssets } from '../../assets/images/diaryAssets';
+import { Link } from 'react-router-dom';
+import { informationLinks } from '../../information/links';
+import '../../information/information.css';
 
 const DiaryScene = lazy(() => import('../../components/three/DiaryScene').then((module) => ({ default: module.DiaryScene })));
 
@@ -231,6 +234,7 @@ export function LandingPage({ isOpen, mode, onOpen, onClose, onModeChange }: Pro
     <main
       ref={containerRef}
       className={`experience${isOpen ? ' experience--open' : ''}`}
+      data-scene-ready={sceneReady ? 'true' : 'false'}
       style={{ backgroundImage: `url("${diaryAssets.background}")` }}
     >
       <div className="scene-canvas" aria-label="An interactive leather diary on a writing desk">
@@ -293,6 +297,10 @@ export function LandingPage({ isOpen, mode, onOpen, onClose, onModeChange }: Pro
           </motion.div>
         )}
       </AnimatePresence>
+
+      {!isOpen && <nav className="public-information-links" aria-label="Information">
+        {informationLinks.map((item) => <Link key={item.path} to={item.path}>{item.title}</Link>)}
+      </nav>}
 
       {debugEnabled && (
         <aside className="render-diagnostics" aria-live="polite">

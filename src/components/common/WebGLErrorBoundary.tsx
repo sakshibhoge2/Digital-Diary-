@@ -1,4 +1,4 @@
-import { Component, type ErrorInfo, type ReactNode } from 'react';
+import { Component, type ReactNode } from 'react';
 
 type Props = { children: ReactNode; onError?: () => void };
 type State = { failed: boolean };
@@ -10,8 +10,8 @@ export class WebGLErrorBoundary extends Component<Props, State> {
     return { failed: true };
   }
 
-  componentDidCatch(error: Error, info: ErrorInfo) {
-    console.error('The 3D diary scene could not be rendered.', error, info.componentStack);
+  componentDidCatch() {
+    // Error objects can contain application state. Keep them out of logs.
     this.props.onError?.();
   }
 

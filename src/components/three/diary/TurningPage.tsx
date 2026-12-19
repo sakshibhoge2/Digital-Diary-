@@ -287,6 +287,11 @@ export function TurningPage({ fromMode, toMode, direction, artwork, onComplete, 
     sourceTexture.dispose();
     targetTexture.dispose();
   }, [sourceTexture, targetTexture]);
+  useEffect(() => () => geometry.dispose(), [geometry]);
+  useEffect(() => () => {
+    sourceMaterial.dispose();
+    targetMaterial.dispose();
+  }, [sourceMaterial, targetMaterial]);
 
   return (
     <group>

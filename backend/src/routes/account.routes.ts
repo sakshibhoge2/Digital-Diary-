@@ -30,11 +30,20 @@ const emailInput = z.object({ email: emailAddress }).strict();
 const tokenInput = z.object({ token: z.string().max(100) }).strict();
 const active = { accountState: { $ne: "deleting" as const } };
 const reauthWindow = 5 * 60_000;
+const emailUnavailable = (res: Response) => fail(res, 503, "EMAIL_DELIVERY_UNAVAILABLE",
+  "Email delivery is not configured. Email recovery is unavailable.");
+
+// This public capability contains no account information or provider credentials.
+accountRouter.get("/email-status", (_req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  res.json({ emailConfigured: emailConfigured() });
+});
 
 // Public endpoints deliberately return the same response for unknown accounts.
 accountRouter.post("/forgot-password", publicLimit, async (req, res) => {
   const input = emailInput.safeParse(req.body);
   if (!input.success) return invalid(res);
+  if (!emailConfigured()) return emailUnavailable(res);
   queuePasswordReset(input.data.email);
   res.json({ message: "If the address belongs to an account, a reset link will be sent when email is configured." });
 });
@@ -102,12 +111,14 @@ accountRouter.put("/preferences", async (req, res) => {
   res.json({ preferences: input.data });
 });
 accountRouter.post("/resend-verification", publicLimit, async (req, res) => {
+  if (!emailConfigured()) return emailUnavailable(res);
   const user = await User.findById(owner(req)).lean();
   if (user?.isEmailVerified) return res.json({ delivery: "already-verified" });
   const delivery = await sendAccountMessage(owner(req), "verify");
   res.json({ delivery });
 });
 accountRouter.post("/change-email", publicLimit, async (req, res) => {
+  if (!emailConfigured()) return emailUnavailable(res);
   const input = z.object({ email: emailAddress, currentPassword: z.string().min(1).max(1024) }).strict().safeParse(req.body);
   if (!input.success) return invalid(res);
   const user = await User.findById(owner(req)).select("+passwordHash");

@@ -51,9 +51,13 @@ type Props = {
   personalisation?: Personalisation; playSound?: (name: typeof effects[number]) => void;
   ownershipVisible?: boolean; setOwnershipVisible?: (v: boolean) => void;
   onChange: (document: EntryDocument) => void; onEditor?: (editor: Editor | null) => void; disabled?: boolean;
+  initiallyOpen?: boolean;
+  onSceneReady?: () => void;
 };
-export function WritingSurface({ initial, cover, coverTitle, photoStore, navigation, onChange, onEditor, personalisation, playSound, ownershipVisible = false, setOwnershipVisible = () => {}, disabled = false }: Props) {
+export function WritingSurface({ initial, cover, coverTitle, photoStore, navigation, onChange, onEditor, personalisation, playSound, ownershipVisible = false, setOwnershipVisible = () => {}, disabled = false, initiallyOpen = false, onSceneReady }: Props) {
   const displayDate = useDisplayDate();
+  const sceneReadyRef = useRef(onSceneReady); sceneReadyRef.current = onSceneReady;
+  const readyFrame = useRef(0);
   const reduced = useReducedMotion();
   const documentRef = useRef(initial);
   const [documentState, setDocumentState] = useState(initial);
@@ -62,8 +66,8 @@ export function WritingSurface({ initial, cover, coverTitle, photoStore, navigat
   const stageRef = useRef<HTMLDivElement>(null);
   const paperRef = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
-  const [open, setOpen] = useState(reduced);
-  const [finished, setFinished] = useState(reduced);
+  const [open, setOpen] = useState(reduced || initiallyOpen);
+  const [finished, setFinished] = useState(reduced || initiallyOpen);
   const [fallback, setFallback] = useState(false);
   const lastSound = useRef(0);
   const [spread, setSpread] = useState(0);
@@ -238,9 +242,19 @@ export function WritingSurface({ initial, cover, coverTitle, photoStore, navigat
     turning.current = false; setTurn(null);
     requestAnimationFrame(() => measureRef.current());
   }, []);
-  const ready = useCallback(() => { requestAnimationFrame(() => setOpen(true)); }, []);
+  const ready = useCallback(() => {
+    cancelAnimationFrame(readyFrame.current);
+    readyFrame.current = requestAnimationFrame(() => {
+      setOpen(true);
+      readyFrame.current = requestAnimationFrame(() => sceneReadyRef.current?.());
+    });
+  }, []);
+  useEffect(() => () => cancelAnimationFrame(readyFrame.current), []);
   const complete = useCallback((opened: boolean) => { if (opened) setFinished(true); }, []);
   const unavailable = useCallback(() => { setFallback(true); setFinished(true); }, []);
+  useEffect(() => {
+    if (fallback && size.width > 0) sceneReadyRef.current?.();
+  }, [fallback, size.width]);
   useEffect(() => {
     const stage = stageRef.current;
     if (!stage) return;

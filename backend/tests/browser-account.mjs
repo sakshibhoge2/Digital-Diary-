@@ -71,6 +71,12 @@ try {
   await publicPage.goto(mailLink(mail[0]));
   await publicPage.getByRole('button', { name: 'Confirm email' }).click();
   await publicPage.getByRole('status').filter({ hasText: 'Email address verified.' }).waitFor();
+  step = 'checking unavailable email recovery';
+  setTestEmailTransport(undefined);
+  await publicPage.goto(origin + '/account/forgot');
+  await publicPage.getByText(/Email password recovery is unavailable/).waitFor();
+  assert.equal(await publicPage.getByLabel('Email address').count(), 0);
+  setTestEmailTransport(async (message) => { mail.push(message); });
   step = 'creating encrypted synthetic vault';
   await page.goto(origin + '/tests/export-browser.html');
   await page.evaluate(async ({ id, pass }) => {
@@ -150,12 +156,20 @@ try {
   await tp.waitForURL('**/vault/unlock');
   step = 'changing the login password';
   await page.getByRole('button', { name: 'Account Security', exact: true }).click();
+  setTestEmailTransport(undefined);
+  await page.reload();
+  await page.getByLabel('Diary passphrase', { exact: true }).fill(vaultPass);
+  await page.getByRole('button', { name: 'Unlock diary' }).click();
+  await page.waitForURL('**/settings?tab=security');
+  await page.getByText(/Email verification and email changes are unavailable/).waitFor();
+  assert.equal(await page.getByRole('button', { name: 'Send verification' }).count(), 0);
   const changedPassword = 'Fictional ' + randomBytes(24).toString('base64url');
   await page.getByLabel('Current password', { exact: true }).fill(password);
   await page.getByLabel('New password', { exact: true }).fill(changedPassword);
   await page.getByLabel('Confirm new password').fill(changedPassword);
   await page.getByRole('button', { name: 'Change password', exact: true }).click();
   await page.getByRole('status').filter({ hasText: 'Login password changed.' }).waitFor();
+  setTestEmailTransport(async (message) => { mail.push(message); });
   step = 'resetting and deleting a separate disposable account';
   cookie = '';
   const secondCsrf = (await request('/auth/csrf')).csrfToken;
@@ -163,6 +177,7 @@ try {
   const second = await request('/auth/register', { method: 'POST', headers: {
     'Content-Type': 'application/json', 'X-CSRF-Token': secondCsrf,
   }, body: JSON.stringify({ fullName: 'Disposable Reader', email: 'disposable@example.test', password: secondPassword, confirmPassword: secondPassword }) });
+  step = 'requesting a reset for a disposable account';
   await publicPage.goto(origin + '/account/forgot');
   await publicPage.getByLabel('Email address').fill('disposable@example.test');
   await publicPage.getByRole('button', { name: 'Request reset link' }).click();
@@ -170,12 +185,17 @@ try {
   await drainTestEmailTasks();
   const resetMessage = mail.findLast((message) => message.to === 'disposable@example.test' && message.subject.includes('Reset'));
   assert.ok(resetMessage, 'The in-memory mail sink should receive a reset message.');
+  step = 'submitting the disposable password reset';
   await publicPage.goto(mailLink(resetMessage));
   const resetPassword = 'Fictional ' + randomBytes(24).toString('base64url');
   await publicPage.getByLabel('New login password').fill(resetPassword);
   await publicPage.getByLabel('Confirm password').fill(resetPassword);
+  const resetResponse = publicPage.waitForResponse((response) => new URL(response.url()).pathname === '/api/account/reset-password');
   await publicPage.getByRole('button', { name: 'Reset password' }).click();
-  await publicPage.getByRole('status').filter({ hasText: 'Login password updated.' }).waitFor();
+  await publicPage.locator('[role="status"], [role="alert"]').first().waitFor();
+  const resetResult = await resetResponse;
+  assert.equal(resetResult.status(), 200, 'Disposable reset should succeed.');
+  assert.match(await publicPage.getByRole('status').innerText(), /Login password updated\./);
   const loginCsrf = (await request('/auth/csrf')).csrfToken;
   await request('/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': loginCsrf },
     body: JSON.stringify({ email: 'disposable@example.test', password: resetPassword }) });
@@ -184,6 +204,7 @@ try {
   await disposable.addCookies([{ name: disposableName, value: disposableValue.join('='), domain: '127.0.0.1', path: '/', httpOnly: true, sameSite: 'Lax' }]);
   // Simulate an interrupted deletion, then verify the user can resume it.
   await User.updateOne({ _id: second.user.id }, { $set: { accountState: 'deleting' } });
+  step = 'resuming disposable account deletion';
   const deletion = await disposable.newPage(); await deletion.goto(origin + '/account/delete');
   await deletion.getByLabel('Current login password').fill(resetPassword);
   await deletion.getByRole('button', { name: 'Verify password' }).click();

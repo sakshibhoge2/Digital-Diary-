@@ -1,5 +1,5 @@
 import { useLoader } from '@react-three/fiber';
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import { diaryAssets } from '../../../assets/images/diaryAssets';
 import { DIARY } from './dimensions';
@@ -56,6 +56,9 @@ export function PaperStack({ isOpen }: { isOpen: boolean }) {
     toneMapped: false,
     side: THREE.DoubleSide,
   }), [paper]);
+  useEffect(() => () => paper.dispose(), [paper]);
+  useEffect(() => () => rightPage.dispose(), [rightPage]);
+  useEffect(() => () => pageMaterial.dispose(), [pageMaterial]);
 
   return (
     <group>

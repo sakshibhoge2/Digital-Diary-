@@ -76,7 +76,7 @@ export function DiaryScene({
     <Canvas
       orthographic
       frameloop="demand"
-      shadows={!reducedMotion && !isSmall ? 'soft' : false}
+      shadows={!reducedMotion && !isSmall ? 'percentage' : false}
       dpr={[1, isSmall ? 1.2 : 1.6]}
       camera={{ position: [0, 10, 0], up: [0, 0, -1], zoom: 1, near: 0.1, far: 40 }}
       gl={{ antialias: true, alpha: true, powerPreference: 'high-performance', toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.05 }}

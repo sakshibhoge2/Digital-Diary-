@@ -9,6 +9,7 @@ export async function accountMutation<T>(path: string, body?: object, method = '
     ...(body ? { body: JSON.stringify(body) } : {}) });
 }
 export const accountService = {
+  emailStatus: (signal?: AbortSignal) => apiRequest<{ emailConfigured: boolean }>('/account/email-status', { signal }),
   get: (signal?: AbortSignal, accountId?: string) => apiRequest<AccountData>('/account', { signal, headers: accountId ? { 'X-Expected-Account': accountId } : {} }),
   profile: (accountId: string, fullName: string, profileCipher?: Ciphertext | null) => accountMutation('/profile', { fullName, ...(profileCipher === undefined ? {} : { profileCipher }) }, 'PATCH', accountId),
   preferences: (accountId: string, p: AccountPreferences) => accountMutation<{ preferences: AccountPreferences }>('/preferences', p, 'PUT', accountId),

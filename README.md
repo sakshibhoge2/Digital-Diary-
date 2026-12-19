@@ -74,8 +74,10 @@ Set these server-side environment variables in Project Settings → Environment 
 | --- | --- |
 | `MONGODB_URI` | MongoDB Atlas connection string with credentials and TLS, for the intended cluster. The application selects `DearDiary` explicitly. |
 | `SESSION_SECRET` | A persistent cryptographically random secret of at least 32 characters. Use the same value across production instances. |
-| `CLIENT_URL` | `https://digital-diary-five-sandy.vercel.app` with no path. |
+| `CLIENT_URL` | Optional on Vercel Production. Use the public HTTPS origin for local production hosting or a separately configured preview. |
 | `TRUST_PROXY_HOPS` | Optional, `1` for the Vercel proxy. It defaults to 1 on Vercel. |
+
+Vercel Production uses `https://digital-diary-five-sandy.vercel.app` as its canonical origin. No custom domain or email provider is required. Leave `RESEND_API_KEY` and `EMAIL_FROM` unset to disable email recovery, verification resends and email changes. Registration, login, signed-in password changes and vault recovery remain available. See the [free URL production guide](docs/phase-20.md#production-on-the-free-vercel-url).
 
 The application enables production security on Vercel automatically. Remove any old `VITE_API_URL` setting. No backend secrets should have a `VITE_` prefix. Do not set `MONGODB_DNS_SERVERS` on Vercel. Atlas must allow connections from the deployment's egress network and the database user needs access to `DearDiary`, including session storage and the existing indexes. Vercel egress addresses may vary, so use an appropriate Atlas network-access strategy.
 

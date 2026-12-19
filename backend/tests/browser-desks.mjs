@@ -217,6 +217,7 @@ try {
   }
   step = 'checking the second diary';
   await page.getByRole('link', { name: 'Bookshelf' }).click(); await page.waitForURL('**/bookshelf');
+  await page.locator('.shelf-scene:not(.shelf-scene--moving)').waitFor();
   if (!await page.getByRole('button', { name: 'Open diary Separate Sample' }).count()) {
     await page.getByRole('button', { name: 'Next shelf' }).click();
   }

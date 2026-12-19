@@ -7,6 +7,7 @@ import './desk-backdrop.css';
 
 type Layer = { name: DeskName; url: string };
 const loading = new Map<string, Promise<void>>();
+const readyDesks = new Map<DeskName, string>([[deskCatalog[0].name, diaryAssets.background]]);
 
 // Keep the previous photograph visible until the next one has loaded and decoded.
 function preload(url: string): Promise<void> {
@@ -23,12 +24,23 @@ function preload(url: string): Promise<void> {
   return task;
 }
 
+export async function preloadDeskEnvironment(name: DeskName) {
+  const known = readyDesks.get(name);
+  if (known) return known;
+  const url = await environmentUrl(name, false);
+  await preload(url); readyDesks.set(name, url);
+  return url;
+}
+
 export function DeskBackdrop({ environment, thumbnail = false }: {
   environment: DeskName; thumbnail?: boolean;
 }) {
   const reduced = useReducedMotion();
-  const [shown, setShown] = useState<Layer>({ name: deskCatalog[0].name,
-    url: thumbnail ? environmentThumbnail(deskCatalog[0].name) ?? diaryAssets.background : diaryAssets.background });
+  const [shown, setShown] = useState<Layer>(() => {
+    const cached = !thumbnail && readyDesks.get(environment);
+    return cached ? { name: environment, url: cached } : { name: deskCatalog[0].name,
+      url: thumbnail ? environmentThumbnail(deskCatalog[0].name) ?? diaryAssets.background : diaryAssets.background };
+  });
   const [next, setNext] = useState<Layer | null>(null);
   const [failed, setFailed] = useState<DeskName | null>(null);
 
@@ -37,8 +49,8 @@ export function DeskBackdrop({ environment, thumbnail = false }: {
     let live = true;
     void (async () => {
       try {
-        const url = await environmentUrl(environment, thumbnail);
-        await preload(url);
+        const url = thumbnail ? await environmentUrl(environment, true) : await preloadDeskEnvironment(environment);
+        if (thumbnail) await preload(url);
         if (!live) return;
         const layer = { name: environment, url };
         if (reduced) setShown(layer);

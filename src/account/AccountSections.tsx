@@ -104,10 +104,10 @@ export function SecuritySection({ data, refresh }: { data: AccountData; refresh:
   const [current, setCurrent] = useState(''), [next, setNext] = useState(''), [confirm, setConfirm] = useState('');
   const action = useAction();
   return <><p>Registered email · {data.profile.email}</p>
-    {!data.profile.verified && <button className="account-button" disabled={action.busy} onClick={() => void action.run(async () =>
+    {data.emailConfigured && !data.profile.verified && <button className="account-button" disabled={action.busy} onClick={() => void action.run(async () =>
       deliveryMessage((await accountMutation<{ delivery: string }>('/resend-verification')).delivery))}>Resend verification</button>}
-    {!data.emailConfigured && <p role="status">Email delivery is currently unavailable.</p>}
-    <form onSubmit={(e) => { e.preventDefault(); void action.run(async () => {
+    {!data.emailConfigured && <p role="status">Email verification and email changes are unavailable on this deployment. Verification is optional.</p>}
+    {data.emailConfigured && <form onSubmit={(e) => { e.preventDefault(); void action.run(async () => {
       const r = await accountMutation<{ delivery: string }>('/change-email', { email, currentPassword: emailPassword });
       setEmailPassword(''); if (r.delivery === 'sent') setEmail(''); refresh(); return deliveryMessage(r.delivery);
     }); }}>
@@ -115,7 +115,7 @@ export function SecuritySection({ data, refresh }: { data: AccountData; refresh:
       <label>New email<input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} /></label>
       <Password label="Current login password" value={emailPassword} set={setEmailPassword} />
       <button className="account-button" disabled={action.busy}>Send verification</button>
-    </form>
+    </form>}
     <form onSubmit={(e) => { e.preventDefault(); void action.run(async () => {
       if (next !== confirm || Array.from(next).length < 15) throw new Error('Use matching passwords of at least 15 characters.');
       await accountMutation('/change-password', { currentPassword: current, password: next, confirmPassword: confirm });

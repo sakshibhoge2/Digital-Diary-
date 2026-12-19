@@ -13,11 +13,13 @@ import { drafts, type RecoveredDraft } from './drafts';
 import { WritingSurface } from './WritingSurface';
 import type { DiaryMetadata } from '../bookshelf/covers';
 import type { ShelfDiary } from '../context/DiaryLibraryContext';
-import { PersonalisationStudio } from '../personalisation/PersonalisationStudio';
+import { PersonalisationStudio, ExportBackupDialog, ToolSuspense } from '../components/common/LazyTools';
 import { DiaryAudio } from '../personalisation/DiaryAudio';
 import { effects, volumeForEffect, type Personalisation } from '../personalisation/settings';
 import { DeskBackdrop } from '../personalisation/DeskBackdrop';
-import { ExportBackupDialog } from '../export/ExportBackupDialog';
+import { DiaryPresentation } from '../bookshelf/DiaryPresentation';
+import { usePresentation } from '../bookshelf/PresentationProvider';
+import { useReducedMotion } from '../hooks/useReducedMotion';
 import './writing.css';
 import '@fontsource/caveat/latin-400.css';
 import '@fontsource/cormorant-garamond/latin-400.css';
@@ -34,7 +36,12 @@ const newestFirst = (a: Item, b: Item) => (b.document?.date || '').localeCompare
 const labels: Record<SaveState, string> = { saved: 'Saved', dirty: 'Unsaved changes', saving: 'Saving…',
   offline: 'Offline', failed: 'Save failed — Retry', conflict: 'Version conflict' };
 
-export function WritingDesk({ diary }: { diary: ShelfDiary }) {
+export function WritingDesk({ diary, fromShelf = false, coverOpened = false }: { diary: ShelfDiary; fromShelf?: boolean; coverOpened?: boolean }) {
+  const reduced = useReducedMotion();
+  const { clear } = usePresentation();
+  const [handoff, setHandoff] = useState(coverOpened);
+  const sceneReady = useCallback(() => { setHandoff(false); if (coverOpened) clear(diary.id); }, [clear, coverOpened, diary.id]);
+  const [presentation, setPresentation] = useState<'open' | 'close' | null>(fromShelf && !coverOpened && !reduced ? 'open' : null);
   const displayDate = useDisplayDate();
   const diaryId = diary.id;
   const [preview, setPreview] = useState<DiaryMetadata | null>(null);
@@ -262,19 +269,30 @@ export function WritingDesk({ diary }: { diary: ShelfDiary }) {
     saver.current?.dispose();
     lock(); navigate('/vault/unlock', { replace: true, state: { returnTo: '/diary/' + diaryId } });
   }
-  return <main className={'writing-desk' + (studioOpen ? ' writing-desk--studio' : '')} ref={desk}>
+  const finishPresentation = useCallback(() => {
+    if (presentation === 'close') {
+      force.current = true;
+      navigate('/bookshelf', { state: { returnDiaryId: diaryId } });
+    } else setPresentation(null);
+  }, [presentation, navigate, diaryId]);
+  return <><main className={'writing-desk' + (studioOpen ? ' writing-desk--studio' : '')} ref={desk} inert={!!presentation || handoff}>
     <DeskBackdrop environment={personalisation?.environment ?? 'Original sunlit walnut desk'} />
     <header className="writing-header">
       <Link to="/bookshelf" onClick={(event) => {
-        const sound = diary.metadata?.personalisation?.sound;
-        if (!sound?.effects || sound.mutedEffects?.includes('Closing diary') ||
-          event.ctrlKey || event.metaKey || event.shiftKey) return;
+        if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
         event.preventDefault();
-        void (async () => {
-          if (!audioActive) await audio.current.activate({ ...sound, ambient: false });
-          await audio.current.play('Closing diary', volumeForEffect(sound, 'Closing diary'));
-          if (mounted.current) navigate('/bookshelf');
-        })();
+        if (presentation) return;
+        const sound = diary.metadata?.personalisation?.sound;
+        void request(() => {
+          if (sound?.effects && !sound.mutedEffects?.includes('Closing diary')) {
+            void (async () => {
+              if (!audioActive) await audio.current.activate({ ...sound, ambient: false });
+              await audio.current.play('Closing diary', volumeForEffect(sound, 'Closing diary'));
+            })();
+          }
+          if (reduced) { force.current = true; navigate('/bookshelf', { state: { returnDiaryId: diaryId } }); }
+          else setPresentation('close');
+        });
       }}><ArrowLeft size={17} /> Bookshelf</Link>
       <div className="writing-diary-name">{coverTitle}</div>
       <div className="writing-header-actions">
@@ -320,6 +338,8 @@ export function WritingDesk({ diary }: { diary: ShelfDiary }) {
     {loading ? <p className="writing-loading" role="status">Opening your writing pages…</p>
       : selected && key && user && <EntryEditor key={selected.id + ':' + (selected.draft?.draft || '')}
         selection={selected} vaultKey={key} account={user.id} diary={diaryId} cover={cover} coverTitle={coverTitle}
+        initiallyOpen={fromShelf}
+        onSceneReady={sceneReady}
         registerSaver={registerSaver} onSaved={onSaved} personalisation={personalisation} playSound={playSound}
         ownershipVisible={ownershipVisible} setOwnershipVisible={setOwnershipVisible}
         navigation={{ view, date: memoryDate, entries: items, currentId: selected.id, jump, vaultKey: key,
@@ -335,13 +355,14 @@ export function WritingDesk({ diary }: { diary: ShelfDiary }) {
         </>}
       </div>
     </div>}
-    {studioOpen && <PersonalisationStudio diary={diary} onPreview={previewSettings} onClose={() => setStudioOpen(false)} />}
-    {exportFocus && <ExportBackupDialog diaryId={diaryId} returnFocus={exportFocus} onClose={() => setExportFocus(null)} />}
-  </main>;
+    {studioOpen && <ToolSuspense><PersonalisationStudio diary={diary} onPreview={previewSettings} onClose={() => setStudioOpen(false)} /></ToolSuspense>}
+    {exportFocus && <ToolSuspense><ExportBackupDialog diaryId={diaryId} returnFocus={exportFocus} onClose={() => setExportFocus(null)} /></ToolSuspense>}
+  </main>{presentation && <DiaryPresentation metadata={metadata} direction={presentation} onComplete={finishPresentation} />}</>;
 }
 
-function EntryEditor({ selection, vaultKey, account, diary, cover, coverTitle, registerSaver, onSaved, onRecovered, navigation, personalisation, playSound, ownershipVisible, setOwnershipVisible }: {
+function EntryEditor({ selection, vaultKey, account, diary, cover, coverTitle, initiallyOpen, onSceneReady, registerSaver, onSaved, onRecovered, navigation, personalisation, playSound, ownershipVisible, setOwnershipVisible }: {
   selection: Selection; vaultKey: CryptoKey; account: string; diary: string; cover: CoverId; coverTitle: string;
+  initiallyOpen: boolean; onSceneReady: () => void;
   registerSaver: (s: EntrySaver | null) => void; onSaved: (id: string, d: EntryDocument, revision: number) => void;
   onRecovered: () => void;
   navigation: MemoryNavigation;
@@ -361,11 +382,13 @@ function EntryEditor({ selection, vaultKey, account, diary, cover, coverTitle, r
     return () => { registerSaver(null); s.dispose(); };
   }, [vaultKey, account, diary, registerSaver]);
   return saver && <ActiveEditor saver={saver} initial={initial.current.document} cover={cover} coverTitle={coverTitle}
+    initiallyOpen={initiallyOpen} onSceneReady={onSceneReady}
     existing={initial.current.revision > 0 || !!initial.current.draft} navigation={navigation}
     personalisation={personalisation} playSound={playSound} ownershipVisible={ownershipVisible} setOwnershipVisible={setOwnershipVisible} />;
 }
-function ActiveEditor({ saver, initial, cover, coverTitle, existing, navigation, personalisation, playSound, ownershipVisible, setOwnershipVisible }: {
+function ActiveEditor({ saver, initial, cover, coverTitle, initiallyOpen, onSceneReady, existing, navigation, personalisation, playSound, ownershipVisible, setOwnershipVisible }: {
   saver: EntrySaver; initial: EntryDocument; cover: CoverId; coverTitle: string; existing: boolean; navigation: MemoryNavigation;
+  initiallyOpen: boolean; onSceneReady: () => void;
   personalisation?: Personalisation; playSound: (name: typeof effects[number]) => void;
   ownershipVisible: boolean; setOwnershipVisible: (v: boolean) => void;
 }) {
@@ -416,7 +439,7 @@ function ActiveEditor({ saver, initial, cover, coverTitle, existing, navigation,
         <button onClick={() => setConfirmServer(false)}>Cancel</button></span>}
       {resolutionError && <span>Unable to load the server version.</span>}
     </div>}
-    <WritingSurface key={generation} initial={document} cover={cover} coverTitle={coverTitle} onEditor={onEditor} photoStore={saver.photos}
+    <WritingSurface key={generation} initial={document} cover={cover} coverTitle={coverTitle} initiallyOpen={initiallyOpen} onSceneReady={onSceneReady} onEditor={onEditor} photoStore={saver.photos}
       navigation={navigation} personalisation={personalisation} playSound={playSound}
       ownershipVisible={ownershipVisible} setOwnershipVisible={setOwnershipVisible}
       disabled={resolving} onChange={(doc) => {

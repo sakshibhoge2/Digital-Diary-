@@ -8,7 +8,7 @@
     "build": "tsc",
     "start": "node dist/server.js",
     "typecheck": "tsc --noEmit",
-    "test": "node --import tsx --test tests/auth.test.mjs tests/vault.test.mjs tests/diaries.test.mjs tests/entries.test.mjs tests/attachments.test.mjs tests/personalisation.test.mjs tests/restore.test.mjs tests/account.test.mjs",
+    "test": "node --import tsx --test tests/auth.test.mjs tests/vault.test.mjs tests/diaries.test.mjs tests/entries.test.mjs tests/attachments.test.mjs tests/personalisation.test.mjs tests/restore.test.mjs tests/account.test.mjs tests/no-email.test.mjs",
     "test:deployment": "npm run build && node --test tests/deployment.test.mjs",
     "test:browser": "node --import tsx tests/browser-server.mjs",
     "test:browser-vault": "node --import tsx tests/browser-vault.mjs",
@@ -19,8 +19,10 @@
     "test:browser-personalisation": "node --import tsx tests/browser-personalisation.mjs",
     "test:browser-desks": "node --import tsx tests/browser-desks.mjs",
     "test:browser-desks:production": "node --import tsx tests/browser-desks.mjs --production",
+    "test:browser-physical-shelf": "node --import tsx tests/browser-physical-shelf.mjs",
     "test:browser-export": "node --import tsx tests/browser-export.mjs",
-    "test:browser-account": "node --import tsx tests/browser-account.mjs"
+    "test:browser-account": "node --import tsx tests/browser-account.mjs",
+    "test:browser-audit": "node --import tsx tests/browser-audit.mjs"
   },
   "dependencies": {
     "@vercel/functions": "^4.0.5",

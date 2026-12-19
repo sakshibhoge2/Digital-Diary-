@@ -16,7 +16,7 @@ export function RibbonBookmark({ isOpen = false, personalisation }: { isOpen?: b
     const texture = new THREE.CanvasTexture(canvas); texture.colorSpace = THREE.SRGBColorSpace; return texture;
   }, [initials]);
   useEffect(() => () => lettering?.dispose(), [lettering]);
-  return <group position={[isOpen ? -0.8 : 0.36, isOpen ? 0.084 : 0.116, 0.82]} rotation={[0, isOpen ? 0 : 0.07, -0.015]}>
+  return <group position={[isOpen ? -0.8 : 0.36, isOpen ? 0.084 : 0.074, 0.82]} rotation={[0, isOpen ? 0 : 0.07, -0.015]}>
     <mesh position={[0, 0, length / 2 - .06]} castShadow>
       <boxGeometry args={[0.1, 0.008, length]} />
       <meshStandardMaterial color={colour} roughness={0.28} metalness={0.16} />

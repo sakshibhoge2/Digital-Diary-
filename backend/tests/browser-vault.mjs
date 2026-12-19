@@ -248,10 +248,9 @@ try {
     await page.locator('.book-face').first().waitFor();
     const geometry = await page.evaluate(() => ({
       viewport: window.innerWidth, scroll: document.documentElement.scrollWidth,
-      books: [...document.querySelectorAll('.book-face img')].map((el) => {
+      books: [...document.querySelectorAll('.book-face')].map((el) => {
         const r = el.getBoundingClientRect();
-        return { base: r.top + r.height * .832, bottom: r.bottom,
-          left: r.left + r.width * .08, right: r.left + r.width * .905 };
+        return { base: r.bottom, bottom: r.bottom, left: r.left, right: r.right };
       }),
     }));
     if (geometry.scroll > geometry.viewport || !geometry.books.length ||
@@ -275,14 +274,17 @@ try {
   if (!await page.getByRole('button', { name: 'New diary' }).evaluate((el) => el === document.activeElement)) throw new Error();
   await page.locator('.shelf-row').focus();
   await page.keyboard.press('ArrowRight');
-  await page.getByText('2 / 3', { exact: true }).waitFor();
+  if (await page.getByRole('button', { name: 'Next shelf' }).count()) {
+    await page.getByText('2 / 2', { exact: true }).waitFor();
+  }
   await page.keyboard.press('ArrowLeft');
-  await page.getByText('1 / 3', { exact: true }).waitFor();
+  await page.getByRole('button', { name: 'Open diary Everyday' }).waitFor();
   await page.setViewportSize({ width: 1536, height: 864 });
   await createDiary(3);
   for (let i = 4; i < 7; i++) await createDiary(i);
-  await page.getByRole('button', { name: 'Previous shelf' }).click();
-  await page.getByRole('button', { name: 'Previous shelf' }).click();
+  while (!await page.getByRole('button', { name: 'Actions for Everyday' }).count()) {
+    await page.getByRole('button', { name: 'Previous shelf' }).click();
+  }
   await page.getByRole('button', { name: 'Actions for Everyday' }).click();
   await page.getByRole('button', { name: 'Rename diary' }).click();
   secrets.push(renamed);
@@ -294,8 +296,8 @@ try {
   await page.getByRole('radio', { name: 'Emerald' }).check();
   await page.getByRole('button', { name: 'Save changes' }).click();
   await page.getByRole('dialog').waitFor({ state: 'hidden' });
-  const coverSrc = await page.getByRole('button', { name: 'Open diary ' + renamed }).locator('img').getAttribute('src');
-  if (!coverSrc?.includes('cover-emerald')) throw new Error();
+  const cover = await page.getByRole('button', { name: 'Open diary ' + renamed }).getAttribute('data-cover');
+  if (cover !== 'emerald') throw new Error();
   stored = await Diary.find({ ownerId: (await mongoose.connection.db.collection('Humans').findOne({ email: 'browser@example.test' }))._id }).sort({ _id: 1 }).lean();
   const storedJson = JSON.stringify(stored);
   if (stored.length !== 7 || stored.some((d) => 'title' in d || 'cover' in d) ||
@@ -1155,8 +1157,9 @@ try {
   await page.waitForURL('**/diary/*');
   await page.getByRole('link', { name: 'Bookshelf' }).click();
   await page.waitForURL('**/bookshelf');
-  await page.getByRole('button', { name: 'Next shelf' }).click();
-  await page.getByRole('button', { name: 'Next shelf' }).click();
+  while (await page.getByRole('button', { name: 'Next shelf' }).count() && await page.getByRole('button', { name: 'Next shelf' }).isEnabled()) {
+    await page.getByRole('button', { name: 'Next shelf' }).click();
+  }
   await page.getByText('Unreadable diary', { exact: true }).waitFor();
   const damaged = await Diary.findById(stored[stored.length - 1]._id).lean();
   if (damaged.revision !== stored[stored.length - 1].revision) throw new Error();
